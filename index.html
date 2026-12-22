@@ -535,6 +535,38 @@
       els.openSidebarBtn.addEventListener('click', e => { e.stopPropagation(); openSidebar(); });
       els.closeSidebarBtn.addEventListener('click', e => { e.stopPropagation(); closeSidebar(); });
       els.sidebarBackdrop.addEventListener('click', e => { e.stopPropagation(); closeSidebar(); });
+
+      // --- Server Settings Toggle & Persistence ---
+      function loadServerConfig() {
+        try {
+          const cfg = JSON.parse(localStorage.getItem('strider_server_cfg') || 'null') || {};
+          if (els.serverUrlInput) els.serverUrlInput.value = cfg.url || DEFAULT_WORKER_URL;
+          if (els.serverTokenInput) els.serverTokenInput.value = cfg.token || '';
+          if (els.serverLibIdInput) els.serverLibIdInput.value = cfg.libId || '';
+        } catch {
+          if (els.serverUrlInput) els.serverUrlInput.value = DEFAULT_WORKER_URL;
+        }
+      }
+      function saveServerConfig() {
+        const cfg = {
+          url: (els.serverUrlInput?.value || '').trim() || DEFAULT_WORKER_URL,
+          token: (els.serverTokenInput?.value || '').trim(),
+          libId: (els.serverLibIdInput?.value || '').trim()
+        };
+        localStorage.setItem('strider_server_cfg', JSON.stringify(cfg));
+        if (els.serverStatus) els.serverStatus.textContent = 'Saved server settings.';
+        showToast('Server settings saved');
+      }
+      if (els.toggleServerBtn) {
+        els.toggleServerBtn.addEventListener('click', e => {
+          e.stopPropagation();
+          els.serverPanel?.classList.toggle('hidden');
+        });
+      }
+      if (els.saveServerBtn) els.saveServerBtn.addEventListener('click', saveServerConfig);
+      if (els.loadServerBtn) els.loadServerBtn.addEventListener('click', () => loadServerLibrary());
+      loadServerConfig();
+
       function openDb() {
         return new Promise((resolve, reject) => {
           const req = indexedDB.open(DB_NAME, 1);
@@ -769,9 +801,114 @@
       }
 
       // --- EPUB Loading (JSZip) ---
-      function extractChapterHeading(parsed, fallbackIdx) {
+      function normalizeChapterLabel(raw, fallbackIdx) {
+        let heading = String(raw || '').replace(/\s+/g, ' ').trim();
+        if (!heading) return `Section ${fallbackIdx + 1}`;
+        if (/^\d+$/.test(heading)) return `Chapter ${heading}`;
+        if (/^[A-Z0-9\s:.-]+$/.test(heading) && heading.length <= 40) {
+          heading = heading.toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+        }
+        return heading;
+      }
+
+      function extractTocMap(zip, doc, opfDir) {
+        const tocByHref = {};
+        const norm = p => decodeURIComponent(String(p || '').split('#')[0]).replace(/^\.\//, '').toLowerCase();
+
+        const manifestItems = {};
+        doc.querySelectorAll('manifest > item').forEach(it => {
+          manifestItems[it.getAttribute('id')] = {
+            href: it.getAttribute('href') || '',
+            mediaType: (it.getAttribute('media-type') || '').toLowerCase(),
+            properties: (it.getAttribute('properties') || '').toLowerCase()
+          };
+        });
+
+        // EPUB 3 nav document
+        const navItem = Object.values(manifestItems).find(m => m.properties.includes('nav'));
+        if (navItem?.href) {
+          const navPath = opfDir + navItem.href.split('#')[0];
+          const navEntry = zip.file(decodeURIComponent(navPath)) || zip.file(navPath);
+          if (navEntry) {
+            tocByHref.__navEntry = navEntry;
+            tocByHref.__navDir = navPath.includes('/') ? navPath.slice(0, navPath.lastIndexOf('/') + 1) : '';
+          }
+        }
+
+        // EPUB 2 NCX
+        const spineTocId = doc.querySelector('spine')?.getAttribute('toc');
+        const ncxItem = (spineTocId && manifestItems[spineTocId]) || Object.values(manifestItems).find(m => m.mediaType.includes('ncx'));
+        if (ncxItem?.href) {
+          const ncxPath = opfDir + ncxItem.href.split('#')[0];
+          const ncxEntry = zip.file(decodeURIComponent(ncxPath)) || zip.file(ncxPath);
+          if (ncxEntry) {
+            tocByHref.__ncxEntry = ncxEntry;
+            tocByHref.__ncxDir = ncxPath.includes('/') ? ncxPath.slice(0, ncxPath.lastIndexOf('/') + 1) : '';
+          }
+        }
+
+        // Guide references as secondary metadata
+        doc.querySelectorAll('guide > reference').forEach(ref => {
+          const href = ref.getAttribute('href');
+          const title = ref.getAttribute('title') || ref.getAttribute('type');
+          if (href && title) {
+            const key = norm(opfDir + href);
+            if (!tocByHref[key]) tocByHref[key] = title;
+          }
+        });
+
+        return { tocByHref, norm };
+      }
+
+      async function buildMetadataChapterMap(zip, doc, opfDir) {
+        const { tocByHref, norm } = extractTocMap(zip, doc, opfDir);
+        const map = new Map();
+
+        if (tocByHref.__navEntry) {
+          const navXml = await tocByHref.__navEntry.async('string');
+          const navDoc = new DOMParser().parseFromString(navXml, 'text/html');
+          navDoc.querySelectorAll('nav[epub\\:type="toc"] a, nav a').forEach(a => {
+            const href = a.getAttribute('href');
+            const label = (a.textContent || '').replace(/\s+/g, ' ').trim();
+            if (href && label) {
+              const key = norm(tocByHref.__navDir + href);
+              if (!map.has(key)) map.set(key, label);
+            }
+          });
+        }
+
+        if (tocByHref.__ncxEntry) {
+          const ncxXml = await tocByHref.__ncxEntry.async('string');
+          const ncxDoc = new DOMParser().parseFromString(ncxXml, 'application/xml');
+          ncxDoc.querySelectorAll('navPoint').forEach(np => {
+            const label = (np.querySelector('navLabel > text')?.textContent || '').replace(/\s+/g, ' ').trim();
+            const src = np.querySelector('content')?.getAttribute('src');
+            if (src && label) {
+              const key = norm(tocByHref.__ncxDir + src);
+              if (!map.has(key)) map.set(key, label);
+            }
+          });
+        }
+
+        Object.entries(tocByHref).forEach(([k, v]) => {
+          if (!k.startsWith('__') && !map.has(k)) map.set(k, v);
+        });
+
+        return { map, norm };
+      }
+
+      function extractChapterHeading(parsed, fallbackIdx, metaTitle = '', bookTitle = '') {
+        const cleanBook = String(bookTitle || '').toLowerCase().trim();
+        const isBookTitle = s => cleanBook && String(s || '').toLowerCase().trim() === cleanBook;
+
+        if (metaTitle && !isBookTitle(metaTitle)) {
+          return normalizeChapterLabel(metaTitle, fallbackIdx);
+        }
+
         const headingEl = parsed.querySelector('h1, h2, h3, [role="heading"], .chapter-title, .title');
         let heading = (headingEl?.textContent || '').replace(/\s+/g, ' ').trim();
+        if (isBookTitle(heading)) heading = '';
+
         if (!heading) {
           const firstPara = (parsed.querySelector('p')?.textContent || '').replace(/\s+/g, ' ').trim();
           if (/^(prologue|epilogue|interlude|introduction|foreword|afterword|chapter\s+\d+|ch\.?\s*\d+)/i.test(firstPara) && firstPara.length <= 80) {
@@ -780,16 +917,11 @@
         }
         if (!heading) {
           const docTitle = (parsed.querySelector('title')?.textContent || '').replace(/\s+/g, ' ').trim();
-          if (docTitle && !/^(untitled|chapter|section|part|xhtml|html)$/i.test(docTitle)) {
+          if (docTitle && !isBookTitle(docTitle) && !/^(untitled|chapter|section|part|xhtml|html)$/i.test(docTitle)) {
             heading = docTitle;
           }
         }
-        if (!heading) heading = `Section ${fallbackIdx + 1}`;
-        // Normalize all-caps front-matter labels like "PROLOGUE" -> "Prologue"
-        if (/^[A-Z0-9\s:.-]+$/.test(heading) && heading.length <= 40) {
-          heading = heading.toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
-        }
-        return heading;
+        return normalizeChapterLabel(heading, fallbackIdx);
       }
 
       async function loadEpubArrayBuffer(buffer, fallbackTitle = 'Book') {
@@ -803,11 +935,12 @@
           const opfXml = await zip.file(opfPath)?.async('string');
           const opfDir = opfPath.includes('/') ? opfPath.slice(0, opfPath.lastIndexOf('/') + 1) : '';
           const doc = new DOMParser().parseFromString(opfXml, 'application/xml');
-          const title = doc.querySelector('title')?.textContent?.trim() || fallbackTitle;
+          const title = doc.querySelector('metadata > title, title')?.textContent?.trim() || fallbackTitle;
           const manifest = {};
           doc.querySelectorAll('manifest > item').forEach(it => {
             manifest[it.getAttribute('id')] = it.getAttribute('href');
           });
+          const { map: tocMap, norm: normHref } = await buildMetadataChapterMap(zip, doc, opfDir);
           const spineIds = Array.from(doc.querySelectorAll('spine > itemref')).map(r => r.getAttribute('idref'));
           const chapters = [];
           for (let i = 0; i < spineIds.length; i++) {
@@ -819,7 +952,8 @@
             const html = await entry.async('string');
             const parsed = new DOMParser().parseFromString(html, 'text/html');
             parsed.querySelectorAll('script, style').forEach(el => el.remove());
-            const heading = extractChapterHeading(parsed, chapters.length);
+            const metaTitle = tocMap.get(normHref(fullPath)) || '';
+            const heading = extractChapterHeading(parsed, chapters.length, metaTitle, title);
             const normHeading = heading.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
             const rawParas = Array.from(parsed.querySelectorAll('p, h1, h2, h3, blockquote'))
               .map(el => el.textContent.replace(/\s+/g, ' ').trim())
@@ -1267,6 +1401,28 @@
         } catch (err) {
           showToast(err.message || 'Failed to load book from server');
         }
+      }
+
+      if (els.epubFileInput) {
+        els.epubFileInput.addEventListener('change', async e => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          try {
+            // Clear any prior server book binding so local EPUBs always take over cleanly
+            state.currentServerItemId = '';
+            localStorage.removeItem('strider_current_server_item_id');
+            const buffer = await file.arrayBuffer();
+            const fallbackTitle = file.name.replace(/\.epub$/i, '').trim() || 'Book';
+            await loadEpubArrayBuffer(buffer, fallbackTitle);
+            await saveBookToLibrary(state.bookTitle || fallbackTitle, buffer);
+            closeSidebar();
+          } catch (err) {
+            showToast(err?.message || 'Failed to open local EPUB');
+          } finally {
+            // Allow re-selecting the same file later
+            e.target.value = '';
+          }
+        });
       }
 
       function renderServerItems() {
