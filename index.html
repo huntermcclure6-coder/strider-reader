@@ -28,6 +28,15 @@
     #mainReader {
       background-color: var(--reader-bg);
       color: var(--reader-text);
+      scroll-padding-top: 24px;
+    }
+    #readerContent {
+      line-height: 1.75;
+      font-size: 18px;
+      word-wrap: break-word;
+    }
+    #readerContent .sf-page-hidden {
+      display: none !important;
     }
     #readerContent {
       line-height: 1.75;
@@ -47,6 +56,16 @@
     .sf-fade-soft { opacity: 0.55; }
     .sf-fade-strong { opacity: 0.32; }
     .sf-core { font-weight: 500; }
+    .sf-page-break {
+      border-top: 1px dashed rgba(148, 163, 184, 0.35);
+      margin: 1.5rem 0;
+      padding-top: 0.5rem;
+      font-size: 10px;
+      text-align: center;
+      color: #64748b;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
     /* Spotlight / Paragraph Focus Mode */
     .spotlight-active p,
     .spotlight-active li,
@@ -179,11 +198,11 @@
   <!-- Main Reader Area -->
   <div class="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
     <!-- Top Header -->
-    <header class="h-12 border-b border-slate-800 bg-slate-900/95 px-3 flex items-center justify-between gap-2 shrink-0 relative z-40">
-      <div class="flex items-center gap-1.5 min-w-0 flex-1">
-        <button id="openSidebarBtn" type="button" class="lg:hidden px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 shrink-0">Menu</button>
+    <header class="h-12 border-b border-slate-800 bg-slate-900/95 px-2 sm:px-3 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 relative z-40">
+      <div class="flex items-center gap-1 sm:gap-1.5 min-w-0 flex-1">
+        <button id="openSidebarBtn" type="button" class="lg:hidden px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 shrink-0">Menu</button>
         <button id="topPrevChapterBtn" type="button" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-bold text-slate-200 shrink-0 transition" title="Previous chapter (←)">←</button>
-        <select id="chapterSelect" class="max-w-[160px] sm:max-w-xs bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 truncate">
+        <select id="chapterSelect" class="min-w-0 flex-1 max-w-[160px] sm:max-w-xs bg-slate-950 border border-slate-700 rounded-lg px-1.5 sm:px-2 py-1 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 truncate">
           <option value="">No book loaded</option>
         </select>
         <button id="topNextChapterBtn" type="button" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-bold text-slate-200 shrink-0 transition" title="Next chapter (→)">→</button>
@@ -191,13 +210,13 @@
       </div>
 
       <!-- Right Controls -->
-      <div class="flex items-center gap-1.5 shrink-0">
+      <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
         <!-- Auto-Scroll Controls with Speed Stepper -->
         <div class="flex items-center bg-slate-800 rounded-lg overflow-hidden border border-slate-700">
-          <button id="autoScrollDecBtn" type="button" class="px-1.5 py-1 text-slate-300 hover:text-white hover:bg-slate-700 text-xs font-bold transition" title="Slower auto-scroll">−</button>
-          <button id="autoScrollBtn" type="button" class="px-2 py-1 text-slate-200 hover:bg-slate-700 text-[11px] font-semibold transition" title="Auto-Scroll (Space)">Scroll</button>
-          <span id="autoScrollTopSpeedVal" class="px-1 text-[10px] font-semibold text-slate-400 select-none">35</span>
-          <button id="autoScrollIncBtn" type="button" class="px-1.5 py-1 text-slate-300 hover:text-white hover:bg-slate-700 text-xs font-bold transition" title="Faster auto-scroll">+</button>
+          <button id="autoScrollDecBtn" type="button" class="hidden sm:inline-flex px-1.5 py-1 text-slate-300 hover:text-white hover:bg-slate-700 text-xs font-bold transition" title="Slower auto-scroll">−</button>
+          <button id="autoScrollBtn" type="button" class="px-1.5 sm:px-2 py-1 text-slate-200 hover:bg-slate-700 text-[11px] font-semibold transition" title="Auto-Scroll (Space)">Scroll</button>
+          <span id="autoScrollTopSpeedVal" class="hidden sm:inline px-1 text-[10px] font-semibold text-slate-400 select-none">35</span>
+          <button id="autoScrollIncBtn" type="button" class="hidden sm:inline-flex px-1.5 py-1 text-slate-300 hover:text-white hover:bg-slate-700 text-xs font-bold transition" title="Faster auto-scroll">+</button>
         </div>
 
         <!-- In-Chapter Find Trigger -->
@@ -389,6 +408,10 @@
         bookTitle: '',
         chapters: [],
         currentChapterIdx: 0,
+        pageBlocks: [],
+        pageStartIdx: 0,
+        pageEndIdx: 0,
+        pageHistory: [],
         mode: localStorage.getItem('strider_mode') || 'normal',
         beelineColors: (() => {
           try { return JSON.parse(localStorage.getItem('strider_beeline_colors') || 'null'); } catch { return null; }
@@ -743,6 +766,25 @@
       function bookmarksKey(title) {
         return `strider_bookmarks_${(title || '').toLowerCase().trim()}`;
       }
+      function summariesKey(title) {
+        return `strider_summaries_${(title || '').toLowerCase().trim()}`;
+      }
+      function saveSummariesForBook(title, sections, url = '') {
+        if (!title || !Array.isArray(sections) || !sections.length) return;
+        try {
+          localStorage.setItem(summariesKey(title), JSON.stringify({ sections, url }));
+        } catch {}
+      }
+      function loadSummariesForBook(title) {
+        if (!title) return { sections: [], url: '' };
+        try {
+          const saved = JSON.parse(localStorage.getItem(summariesKey(title)) || 'null');
+          if (saved && Array.isArray(saved.sections)) {
+            return { sections: saved.sections, url: saved.url || '' };
+          }
+        } catch {}
+        return { sections: [], url: '' };
+      }
       function getBookmarks(title) {
         try { return JSON.parse(localStorage.getItem(bookmarksKey(title)) || '[]'); } catch { return []; }
       }
@@ -763,7 +805,7 @@
           const jumpBtn = document.createElement('button');
           jumpBtn.type = 'button';
           jumpBtn.className = 'flex-1 min-w-0 text-left text-[11px] text-slate-200 hover:text-indigo-300 truncate';
-          jumpBtn.textContent = `Ch ${bm.chapterIdx + 1} (${bm.pct}%) — ${bm.label || 'Bookmark'}`;
+          jumpBtn.textContent = `${bm.label || `Chapter ${bm.chapterIdx + 1}`} - ${bm.pct}%`;
           jumpBtn.addEventListener('click', () => { renderChapter(bm.chapterIdx, bm.scrollTop || 0); closeSidebar(); });
           const delBtn = document.createElement('button');
           delBtn.type = 'button';
@@ -794,7 +836,7 @@
         });
         localStorage.setItem(bookmarksKey(state.bookTitle), JSON.stringify(list.slice(0, 30)));
         renderBookmarks();
-        showToast(`Bookmarked Ch ${state.currentChapterIdx + 1} (${pct}%)`);
+        showToast(`Bookmarked ${ch?.title || `Chapter ${state.currentChapterIdx + 1}`} - ${pct}%`);
       });
 
       // --- Reading Mode Transforms ---
@@ -1032,23 +1074,43 @@
             const metaTitle = tocMap.get(normHref(fullPath)) || '';
             const heading = extractChapterHeading(parsed, chapters.length, metaTitle, title);
             const normHeading = heading.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-            const rawParas = Array.from(parsed.querySelectorAll('p, h1, h2, h3, blockquote'))
-              .map(el => el.textContent.replace(/\s+/g, ' ').trim())
-              .filter(Boolean)
-              .map(p => p.replace(/\b(\w+)(?:\s+\1){2,}\b/gi, '$1'));
-            const paras = rawParas.filter((p, idx) => {
-              if (idx === 0) return true;
-              const normP = p.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-              if (normP === normHeading) return false;
-              const prevNorm = rawParas[idx - 1].toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-              return normP !== prevNorm;
-            });
-            const wordCount = paras.join(' ').split(/\s+/).filter(Boolean).length;
+            const blocks = Array.from(parsed.querySelectorAll('p, h1, h2, h3, blockquote, hr, [epub\\:type="pagebreak"], [role="doc-pagebreak"], .pagebreak'));
+            const paras = [];
+            for (const el of blocks) {
+              const isBreak =
+                el.tagName === 'HR' ||
+                el.getAttribute('role') === 'doc-pagebreak' ||
+                (el.getAttribute('epub:type') || '').includes('pagebreak') ||
+                el.classList.contains('pagebreak');
+              if (isBreak) {
+                const label = (el.getAttribute('title') || el.textContent || '').replace(/\s+/g, ' ').trim();
+                paras.push(`__PB__${label}`);
+                continue;
+              }
+              const txt = el.textContent.replace(/\s+/g, ' ').trim().replace(/\b(\w+)(?:\s+\1){2,}\b/gi, '$1');
+              if (!txt) continue;
+              const normP = txt.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+              if (paras.length > 0 && normP === normHeading) continue;
+              const prevTxt = paras.length > 0 ? paras[paras.length - 1] : '';
+              if (!prevTxt.startsWith('__PB__') && normP === prevTxt.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()) continue;
+              paras.push(txt);
+            }
+            const wordCount = paras.filter(p => !p.startsWith('__PB__')).join(' ').split(/\s+/).filter(Boolean).length;
             if (wordCount > 5) chapters.push({ title: heading, paras, wordCount });
           }
           if (!chapters.length) throw new Error('No readable chapters found in EPUB.');
           state.bookTitle = title;
           state.chapters = chapters;
+          const savedSum = loadSummariesForBook(title);
+          state.summarySections = savedSum.sections;
+          state.summaryShowAll = false;
+          if (els.summaryUrlInput) els.summaryUrlInput.value = savedSum.url;
+          if (!savedSum.sections.length && els.summaryContent && els.summaryStatus) {
+            els.summaryContent.innerHTML = '';
+            els.summaryContent.classList.add('hidden');
+            els.summaryStatus.textContent = '';
+            els.toggleAllSummariesBtn?.classList.add('hidden');
+          }
           els.chapterSelect.innerHTML = chapters.map((c, idx) => `<option value="${idx}">${escapeHtml(c.title)}</option>`).join('');
           let saved = null;
           try { saved = JSON.parse(localStorage.getItem(progressKey(title)) || 'null'); } catch {}
@@ -1063,6 +1125,12 @@
         }
       }
 
+      // Optional hook to sync reading progress back to server when connected
+      function syncProgressToServer() {
+        if (!state.currentServerItemId || !state.chapters.length) return;
+        // Reserved for future server progress sync
+      }
+
       function renderChapter(idx, restoreScrollTop = 0) {
         if (!state.chapters.length) return;
         stopAutoScroll();
@@ -1071,7 +1139,13 @@
         els.chapterSelect.value = String(clamped);
         const ch = state.chapters[clamped];
         const headingHtml = `<h2 class="text-xl font-extrabold text-white mb-4">${escapeHtml(ch.title)}</h2>`;
-        const bodyHtml = (ch.paras || []).map(p => `<p>${formatParagraphText(p)}</p>`).join('');
+        const bodyHtml = (ch.paras || []).map(p => {
+          if (p.startsWith('__PB__')) {
+            const pbLabel = p.slice(6).trim();
+            return `<div class="sf-page-break" data-pagebreak="1">${escapeHtml(pbLabel ? `Page ${pbLabel}` : 'Page Break')}</div>`;
+          }
+          return `<p>${formatParagraphText(p)}</p>`;
+        }).join('');
         els.readerContent.innerHTML = headingHtml + bodyHtml;
         els.chapterNavBottom.classList.remove('hidden');
         els.progressHudWrap.classList.remove('hidden');
@@ -1081,7 +1155,9 @@
         els.topNextChapterBtn.disabled = clamped >= state.chapters.length - 1;
         applyParagraphTypography();
         applySpotlight(state.spotlight);
-        els.mainReader.scrollTop = restoreScrollTop || 0;
+        state.pageBlocks = Array.from(els.readerContent.children);
+        state.pageHistory = [];
+        els.mainReader.scrollTop = Math.max(0, restoreScrollTop || 0);
         updateProgressHud();
         saveProgress();
         if (state.summarySections.length) renderChapterSummary();
@@ -1145,6 +1221,41 @@
         else startAutoScroll();
       }
 
+      if (els.autoScrollBtn) {
+        els.autoScrollBtn.addEventListener('click', toggleAutoScroll);
+      }
+      if (els.hudAutoScrollBtn) {
+        els.hudAutoScrollBtn.addEventListener('click', toggleAutoScroll);
+      }
+      if (els.autoScrollDecBtn) {
+        els.autoScrollDecBtn.addEventListener('click', () => {
+          state.autoScrollSpeed = Math.max(5, (state.autoScrollSpeed || 35) - 5);
+          localStorage.setItem('strider_autoscroll_speed', String(state.autoScrollSpeed));
+          updateAutoScrollButtons();
+        });
+      }
+      if (els.autoScrollIncBtn) {
+        els.autoScrollIncBtn.addEventListener('click', () => {
+          state.autoScrollSpeed = Math.min(200, (state.autoScrollSpeed || 35) + 5);
+          localStorage.setItem('strider_autoscroll_speed', String(state.autoScrollSpeed));
+          updateAutoScrollButtons();
+        });
+      }
+      if (els.backToTopBtn) {
+        els.backToTopBtn.addEventListener('click', () => {
+          stopAutoScroll();
+          clearPageClip();
+          els.mainReader?.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+      }
+      if (els.progressHudBtn) {
+        els.progressHudBtn.addEventListener('click', () => {
+          state.progressScope = state.progressScope === 'book' ? 'chapter' : 'book';
+          localStorage.setItem('strider_progress_scope', state.progressScope);
+          updateProgressHud();
+        });
+      }
+
       function updateProgressHud() {
         if (!state.chapters.length || !els.progressHudBtn || !els.mainReader) return;
         const maxScroll = Math.max(1, els.mainReader.scrollHeight - els.mainReader.clientHeight);
@@ -1166,53 +1277,86 @@
         }
       }
 
+      function clearPageClip() {
+        if (!els.readerContent) return;
+        els.readerContent.querySelectorAll('.sf-page-hidden').forEach(el => {
+          el.classList.remove('sf-page-hidden');
+        });
+      }
+
       if (els.mainReader) {
         els.mainReader.addEventListener('scroll', () => {
+          clearPageClip();
           updateProgressHud();
           saveProgress();
         }, { passive: true });
       }
-      if (els.autoScrollBtn) els.autoScrollBtn.addEventListener('click', toggleAutoScroll);
-      if (els.hudAutoScrollBtn) els.hudAutoScrollBtn.addEventListener('click', toggleAutoScroll);
-      if (els.autoScrollDecBtn) {
-        els.autoScrollDecBtn.addEventListener('click', () => {
-          state.autoScrollSpeed = Math.max(5, (state.autoScrollSpeed || 35) - 5);
-          localStorage.setItem('strider_autoscroll_speed', String(state.autoScrollSpeed));
-          updateAutoScrollButtons();
-        });
-      }
-      if (els.autoScrollIncBtn) {
-        els.autoScrollIncBtn.addEventListener('click', () => {
-          state.autoScrollSpeed = Math.min(200, (state.autoScrollSpeed || 35) + 5);
-          localStorage.setItem('strider_autoscroll_speed', String(state.autoScrollSpeed));
-          updateAutoScrollButtons();
-        });
-      }
-      if (els.backToTopBtn) {
-        els.backToTopBtn.addEventListener('click', () => {
-          els.mainReader?.scrollTo({ top: 0, behavior: 'smooth' });
-        });
-      }
-      if (els.progressHudBtn) {
-        els.progressHudBtn.addEventListener('click', () => {
-          state.progressScope = state.progressScope === 'book' ? 'chapter' : 'book';
-          localStorage.setItem('strider_progress_scope', state.progressScope);
-          updateProgressHud();
-        });
-      }
-      updateAutoScrollButtons();
 
-      function syncProgressToServer() {
-        // Optional hook for Audiobookshelf progress sync when server item & token are configured
+      // Jump to the next/previous complete paragraph and hide any paragraph
+      // that would be clipped at the bottom edge, while keeping normal scrolling enabled.
+      function stepPage(dir) {
+        if (!state.chapters.length || !els.mainReader) return;
+        const scroller = els.mainReader;
+        const curTop = scroller.scrollTop;
+        const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+        const cs = getComputedStyle(scroller);
+        const padTop = parseFloat(cs.paddingTop) || 24;
+        const padBottom = parseFloat(cs.paddingBottom) || 24;
+        const scrollerRect = scroller.getBoundingClientRect();
+        const viewBottom = curTop + scroller.clientHeight - padBottom;
+
+        // Unhide everything first so measurements reflect the full chapter
+        clearPageClip();
+
+        const blocks = Array.from(els.readerContent.children).map(el => {
+          const r = el.getBoundingClientRect();
+          const top = r.top - scrollerRect.top + curTop;
+          return { el, top, bottom: top + r.height };
+        });
+
+        let targetTop = curTop;
+        if (dir > 0) {
+          if (curTop >= maxScroll - 4) {
+            if (state.currentChapterIdx < state.chapters.length - 1) {
+              renderChapter(state.currentChapterIdx + 1, 0);
+            }
+            return;
+          }
+          // Find the first paragraph whose bottom extends past the viewport bottom
+          const cutBlock = blocks.find(b => b.bottom > viewBottom + 2 && b.top > curTop + padTop + 8);
+          targetTop = cutBlock
+            ? Math.min(maxScroll, Math.max(0, Math.round(cutBlock.top - padTop)))
+            : Math.min(maxScroll, curTop + Math.round(scroller.clientHeight * 0.9));
+        } else {
+          if (curTop <= 4) {
+            if (state.currentChapterIdx > 0) {
+              renderChapter(state.currentChapterIdx - 1, 0);
+            }
+            return;
+          }
+          const approxTop = Math.max(0, curTop - scroller.clientHeight * 0.9);
+          const prevBlock = blocks.find(b => b.top >= approxTop - 8) || blocks[0];
+          targetTop = prevBlock
+            ? Math.max(0, Math.round(prevBlock.top - padTop))
+            : Math.round(approxTop);
+        }
+
+        scroller.scrollTo({ top: targetTop, behavior: 'auto' });
+
+        // Hide any block that would be cut off at the bottom of the new view
+        const newViewBottom = targetTop + scroller.clientHeight - padBottom;
+        const updatedRect = scroller.getBoundingClientRect();
+        Array.from(els.readerContent.children).forEach(el => {
+          const r = el.getBoundingClientRect();
+          const top = r.top - updatedRect.top + targetTop;
+          const bottom = top + r.height;
+          if (top > targetTop + padTop + 8 && bottom > newViewBottom + 2) {
+            el.classList.add('sf-page-hidden');
+          }
+        });
       }
 
-      els.chapterSelect.addEventListener('change', e => renderChapter(parseInt(e.target.value, 10), 0));
-      els.prevChapterBtn.addEventListener('click', () => renderChapter(state.currentChapterIdx - 1, 0));
-      els.nextChapterBtn.addEventListener('click', () => renderChapter(state.currentChapterIdx + 1, 0));
-      els.topPrevChapterBtn.addEventListener('click', () => renderChapter(state.currentChapterIdx - 1, 0));
-      els.topNextChapterBtn.addEventListener('click', () => renderChapter(state.currentChapterIdx + 1, 0));
-
-      // Mobile side-tap to turn chapters (ignores interactive elements & text selection)
+      // Mobile side-tap to turn pages (ignores interactive elements & text selection)
       els.mainReader.addEventListener('click', e => {
         if (!state.chapters.length) return;
         if (window.innerWidth >= 1024) return;
@@ -1220,23 +1364,23 @@
         if (window.getSelection && String(window.getSelection()).trim()) return;
         const rect = els.mainReader.getBoundingClientRect();
         const x = e.clientX - rect.left;
-        if (x < rect.width * 0.22 && state.currentChapterIdx > 0) {
-          renderChapter(state.currentChapterIdx - 1, 0);
-        } else if (x > rect.width * 0.78 && state.currentChapterIdx < state.chapters.length - 1) {
-          renderChapter(state.currentChapterIdx + 1, 0);
+        if (x < rect.width * 0.22) {
+          stepPage(-1);
+        } else if (x > rect.width * 0.78) {
+          stepPage(1);
         }
       });
 
-      // Keyboard shortcuts for chapter stepping, auto-scroll, and find
+      // Keyboard shortcuts for page stepping, auto-scroll, and find
       document.addEventListener('keydown', e => {
         const tag = (e.target?.tagName || '').toLowerCase();
         if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) return;
-        if (e.key === 'ArrowLeft' && state.chapters.length && state.currentChapterIdx > 0) {
+        if (e.key === 'ArrowLeft' && state.chapters.length) {
           e.preventDefault();
-          renderChapter(state.currentChapterIdx - 1, 0);
-        } else if (e.key === 'ArrowRight' && state.chapters.length && state.currentChapterIdx < state.chapters.length - 1) {
+          stepPage(-1);
+        } else if (e.key === 'ArrowRight' && state.chapters.length) {
           e.preventDefault();
-          renderChapter(state.currentChapterIdx + 1, 0);
+          stepPage(1);
         } else if (e.key === ' ' && state.chapters.length) {
           e.preventDefault();
           toggleAutoScroll();
@@ -1246,6 +1390,28 @@
           els.findInput.focus();
         }
       });
+
+      // --- Chapter Navigation Buttons & Dropdown ---
+      function goToPrevChapter() {
+        if (state.chapters.length && state.currentChapterIdx > 0) {
+          renderChapter(state.currentChapterIdx - 1, 0);
+        }
+      }
+      function goToNextChapter() {
+        if (state.chapters.length && state.currentChapterIdx < state.chapters.length - 1) {
+          renderChapter(state.currentChapterIdx + 1, 0);
+        }
+      }
+      if (els.topPrevChapterBtn) els.topPrevChapterBtn.addEventListener('click', goToPrevChapter);
+      if (els.topNextChapterBtn) els.topNextChapterBtn.addEventListener('click', goToNextChapter);
+      if (els.prevChapterBtn) els.prevChapterBtn.addEventListener('click', goToPrevChapter);
+      if (els.nextChapterBtn) els.nextChapterBtn.addEventListener('click', goToNextChapter);
+      if (els.chapterSelect) {
+        els.chapterSelect.addEventListener('change', e => {
+          const idx = parseInt(e.target.value, 10);
+          if (!Number.isNaN(idx)) renderChapter(idx, 0);
+        });
+      }
 
       // --- In-Chapter Find / Search ---
       function clearFindHighlights() {
@@ -1728,6 +1894,7 @@
             }
             state.summarySections = sections;
             state.summaryShowAll = false;
+            saveSummariesForBook(state.bookTitle, sections, raw);
             renderChapterSummary();
             document.getElementById('chapterSummariesSection')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
           } catch (err) {
