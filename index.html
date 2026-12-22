@@ -1010,6 +1010,121 @@
         if (state.summarySections.length) renderChapterSummary();
       }
 
+      // --- Auto-Scroll & Progress HUD ---
+      let autoScrollRaf = null;
+      let autoScrollLastTs = 0;
+
+      function updateAutoScrollButtons() {
+        const active = Boolean(state.autoScrolling);
+        if (els.autoScrollBtn) {
+          els.autoScrollBtn.textContent = active ? 'Pause' : 'Scroll';
+          els.autoScrollBtn.classList.toggle('bg-indigo-600', active);
+          els.autoScrollBtn.classList.toggle('text-white', active);
+        }
+        if (els.hudAutoScrollBtn) {
+          els.hudAutoScrollBtn.textContent = active ? '❚❚' : '▶';
+        }
+        if (els.autoScrollTopSpeedVal) {
+          els.autoScrollTopSpeedVal.textContent = String(state.autoScrollSpeed || 35);
+        }
+      }
+
+      function stopAutoScroll() {
+        state.autoScrolling = false;
+        if (autoScrollRaf) {
+          cancelAnimationFrame(autoScrollRaf);
+          autoScrollRaf = null;
+        }
+        autoScrollLastTs = 0;
+        updateAutoScrollButtons();
+      }
+
+      function autoScrollStep(ts) {
+        if (!state.autoScrolling || !els.mainReader) return;
+        if (!autoScrollLastTs) autoScrollLastTs = ts;
+        const dt = Math.min(0.1, (ts - autoScrollLastTs) / 1000);
+        autoScrollLastTs = ts;
+
+        const maxScroll = Math.max(0, els.mainReader.scrollHeight - els.mainReader.clientHeight);
+        if (maxScroll > 0 && els.mainReader.scrollTop < maxScroll - 1) {
+          els.mainReader.scrollTop = Math.min(maxScroll, els.mainReader.scrollTop + (state.autoScrollSpeed || 35) * dt);
+          updateProgressHud();
+          autoScrollRaf = requestAnimationFrame(autoScrollStep);
+        } else {
+          stopAutoScroll();
+        }
+      }
+
+      function startAutoScroll() {
+        if (!state.chapters.length || !els.mainReader) return;
+        stopAutoScroll();
+        state.autoScrolling = true;
+        updateAutoScrollButtons();
+        autoScrollRaf = requestAnimationFrame(autoScrollStep);
+      }
+
+      function toggleAutoScroll() {
+        if (state.autoScrolling) stopAutoScroll();
+        else startAutoScroll();
+      }
+
+      function updateProgressHud() {
+        if (!state.chapters.length || !els.progressHudBtn || !els.mainReader) return;
+        const maxScroll = Math.max(1, els.mainReader.scrollHeight - els.mainReader.clientHeight);
+        const chFrac = Math.min(1, Math.max(0, els.mainReader.scrollTop / maxScroll));
+        const chPct = Math.round(chFrac * 100);
+        const bookFrac = (state.currentChapterIdx + chFrac) / state.chapters.length;
+        const bookPct = Math.round(Math.min(1, Math.max(0, bookFrac)) * 100);
+
+        if (state.progressScope === 'book') {
+          els.progressHudBtn.textContent = `Book ${bookPct}%`;
+        } else {
+          els.progressHudBtn.textContent = `Ch ${chPct}% (${state.currentChapterIdx + 1}/${state.chapters.length})`;
+        }
+
+        if (els.chapterMetaHeader) {
+          const ch = state.chapters[state.currentChapterIdx];
+          const mins = Math.max(1, Math.round((ch?.wordCount || 0) / 230));
+          els.chapterMetaHeader.textContent = `${ch?.title || ''} · ${(ch?.wordCount || 0).toLocaleString()} words · ~${mins} min`;
+        }
+      }
+
+      if (els.mainReader) {
+        els.mainReader.addEventListener('scroll', () => {
+          updateProgressHud();
+          saveProgress();
+        }, { passive: true });
+      }
+      if (els.autoScrollBtn) els.autoScrollBtn.addEventListener('click', toggleAutoScroll);
+      if (els.hudAutoScrollBtn) els.hudAutoScrollBtn.addEventListener('click', toggleAutoScroll);
+      if (els.autoScrollDecBtn) {
+        els.autoScrollDecBtn.addEventListener('click', () => {
+          state.autoScrollSpeed = Math.max(5, (state.autoScrollSpeed || 35) - 5);
+          localStorage.setItem('strider_autoscroll_speed', String(state.autoScrollSpeed));
+          updateAutoScrollButtons();
+        });
+      }
+      if (els.autoScrollIncBtn) {
+        els.autoScrollIncBtn.addEventListener('click', () => {
+          state.autoScrollSpeed = Math.min(200, (state.autoScrollSpeed || 35) + 5);
+          localStorage.setItem('strider_autoscroll_speed', String(state.autoScrollSpeed));
+          updateAutoScrollButtons();
+        });
+      }
+      if (els.backToTopBtn) {
+        els.backToTopBtn.addEventListener('click', () => {
+          els.mainReader?.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+      }
+      if (els.progressHudBtn) {
+        els.progressHudBtn.addEventListener('click', () => {
+          state.progressScope = state.progressScope === 'book' ? 'chapter' : 'book';
+          localStorage.setItem('strider_progress_scope', state.progressScope);
+          updateProgressHud();
+        });
+      }
+      updateAutoScrollButtons();
+
       function syncProgressToServer() {
         // Optional hook for Audiobookshelf progress sync when server item & token are configured
       }
