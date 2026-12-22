@@ -1007,6 +1007,11 @@
         const target = els.summaryUrlInput.value.trim();
         if (!target) return showToast('Enter a summary URL first');
         const proxyBase = els.summaryProxyInput.value.trim().replace(/\/+$/, '');
+        const isStaticHost = location.hostname.endsWith('github.io') || location.protocol === 'file:';
+        if (!proxyBase && isStaticHost) {
+          showToast('Wiki sites block direct GitHub Pages fetches (CORS). Add a Proxy URL above or use Import Summary JSON / TXT.', 5500);
+          return;
+        }
         const endpoint = proxyBase
           ? `${proxyBase}/api/summary/fetch?url=${encodeURIComponent(target)}`
           : `/api/summary/fetch?url=${encodeURIComponent(target)}`;
@@ -1020,7 +1025,7 @@
             showToast('No chapter sections found at that URL');
           }
         } catch (err) {
-          showToast(`Summary fetch failed (CORS/offline?): ${err.message}`, 4500);
+          showToast(`Summary fetch failed (CORS/proxy?): ${err.message}`, 4500);
         }
       }
 
