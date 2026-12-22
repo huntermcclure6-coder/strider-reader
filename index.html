@@ -1272,62 +1272,35 @@
         }
       }
 
-      els.loadServerBtn.addEventListener('click', () => loadServerLibrary(''));
-      els.serverBackLibsBtn.addEventListener('click', () => loadServerLibrary(''));
-
       function renderServerItems() {
         if (!els.serverItemsList) return;
-        const query = (els.serverSearchInput?.value || '').trim().toLowerCase();
-        const items = Array.isArray(state.serverItems) ? state.serverItems : [];
-
-        if (els.serverBackLibsBtn) {
-          els.serverBackLibsBtn.classList.toggle('hidden', !state.serverViewingBooks);
-        }
-
-        const filtered = query
-          ? items.filter(item => {
-              const title = String(item.media?.metadata?.title || item.name || '').toLowerCase();
-              const author = String(item.media?.metadata?.authorName || '').toLowerCase();
-              return title.includes(query) || author.includes(query);
-            })
-          : items;
-
+        const q = (els.serverSearchInput?.value || '').trim().toLowerCase();
+        const items = (state.serverItems || []).filter(item => {
+          if (!q) return true;
+          const title = (item.media?.metadata?.title || item.name || '').toLowerCase();
+          const author = (item.media?.metadata?.authorName || '').toLowerCase();
+          return title.includes(q) || author.includes(q);
+        });
         els.serverItemsList.innerHTML = '';
-        if (!filtered.length) {
+        if (!items.length) {
           els.serverItemsList.innerHTML = '<p class="text-[11px] text-slate-500 italic">No matching items.</p>';
           return;
         }
-
-        filtered.forEach(item => {
+        items.forEach(item => {
           const btn = document.createElement('button');
           btn.type = 'button';
-          btn.className = 'w-full text-left px-2.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 transition flex items-center justify-between gap-2';
-
-          if (!state.serverViewingBooks) {
-            const libName = item.name || item.id || 'Library';
-            btn.innerHTML = `<span class="text-[11px] font-semibold text-slate-200 truncate">${escapeHtml(libName)}</span><span class="text-[10px] text-indigo-400 shrink-0">Open →</span>`;
-            btn.addEventListener('click', () => loadServerLibrary(item.id));
-          } else {
-            const meta = item.media?.metadata || {};
-            const title = meta.title || item.name || 'Untitled';
-            const author = meta.authorName || '';
-            const hasEpub = Boolean(
-              item.media?.ebookFile ||
-              (item.libraryFiles || []).some(f => /\.epub$/i.test(f.metadata?.filename || ''))
-            );
-            const badge = hasEpub
-              ? '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 shrink-0">EPUB</span>'
-              : '<span class="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">Audio</span>';
-            btn.innerHTML = `
-              <div class="min-w-0 flex-1">
-                <div class="text-[11px] font-semibold text-slate-200 truncate">${escapeHtml(title)}</div>
-                ${author ? `<div class="text-[10px] text-slate-400 truncate">${escapeHtml(author)}</div>` : ''}
-              </div>
-              ${badge}
-            `;
-            btn.addEventListener('click', () => openServerBook(item));
-          }
-
+          btn.className = 'w-full text-left px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[11px] text-slate-200 truncate transition';
+          const title = item.media?.metadata?.title || item.name || 'Untitled';
+          btn.textContent = title;
+          btn.addEventListener('click', () => {
+            if (state.serverViewingBooks) {
+              openServerBook(item);
+            } else {
+              els.serverLibIdInput.value = item.id || '';
+              els.serverBackLibsBtn?.classList.remove('hidden');
+              loadServerLibrary(item.id || '');
+            }
+          });
           els.serverItemsList.appendChild(btn);
         });
       }
@@ -1337,31 +1310,110 @@
       }
       if (els.serverSearchClearBtn) {
         els.serverSearchClearBtn.addEventListener('click', () => {
-          els.serverSearchInput.value = '';
+          if (els.serverSearchInput) els.serverSearchInput.value = '';
           renderServerItems();
         });
       }
+      if (els.serverBackLibsBtn) {
+        els.serverBackLibsBtn.addEventListener('click', () => {
+          els.serverLibIdInput.value = '';
+          els.serverBackLibsBtn.classList.add('hidden');
+          loadServerLibrary('');
+        });
+      }
 
-      // --- Chapter Summaries (via baked-in Worker URL) ---
+      // --- Chapter Summaries (via baked-in Worker URL + fallback) ---
+      function normalizeSummarySections(data, fallbackTitle = 'Summary') {
+        if (Array.isArray(data?.sections) && data.sections.length) {
+          return data.sections
+            .map(s => ({
+              heading: String(s?.heading || fallbackTitle).trim(),
+              items: (Array.isArray(s?.items) ? s.items : []).map(i => String(i || '').trim()).filter(Boolean)
+            }))
+            .filter(s => s.items.length);
+        }
+        const rawText = String(data?.extract || data?.text || '').trim();
+        if (!rawText) return [];
+        const lines = rawText.split(/\n+/).map(l => l.trim()).filter(Boolean);
+        return [{ heading: String(data?.title || fallbackTitle).trim(), items: lines.slice(0, 30) }];
+      }
+
+      async function fetchJsonWithTimeout(url, timeoutMs = 12000) {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+        try {
+          const resp = await fetch(url, { signal: ctrl.signal });
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          return await resp.json();
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
       if (els.fetchSummaryBtn && els.summaryUrlInput) {
         els.fetchSummaryBtn.addEventListener('click', async () => {
-          const targetUrl = els.summaryUrlInput.value.trim();
-          if (!targetUrl) return;
-          els.summaryStatus.textContent = 'Fetching summary...';
-          try {
-            const resp = await fetch(`${DEFAULT_WORKER_URL}/api/summary/fetch?url=${encodeURIComponent(targetUrl)}`);
-            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-            const data = await resp.json();
-            const sections = data.sections || [];
-            if (!sections.length) throw new Error('No sections found.');
-            els.summaryContent.innerHTML = sections.map(s =>
-              `<div><div class="font-bold text-indigo-300 mb-1">${escapeHtml(s.heading)}</div><ul class="list-disc pl-4 space-y-1">${s.items.map(i => `<li>${escapeHtml(i)}</li>`).join('')}</ul></div>`
-            ).join('');
-            els.summaryContent.classList.remove('hidden');
-            els.summaryStatus.textContent = `Loaded ${sections.length} sections.`;
-          } catch (err) {
-            els.summaryStatus.textContent = `Summary fetch failed: ${err.message}`;
+          const rawInput = els.summaryUrlInput.value.trim();
+          if (!rawInput) {
+            els.summaryStatus.textContent = 'Paste a summary/wiki URL or book title first.';
+            return;
           }
+          els.summaryStatus.textContent = 'Fetching summary...';
+          els.summaryContent.classList.add('hidden');
+          const errors = [];
+          let sections = [];
+
+          const isUrl = /^https?:\/\//i.test(rawInput);
+          const workerBase = (els.serverUrlInput?.value || '').trim().replace(/\/+$/, '') || DEFAULT_WORKER_URL;
+
+          if (isUrl) {
+            try {
+              const data = await fetchJsonWithTimeout(`${workerBase}/api/summary/fetch?url=${encodeURIComponent(rawInput)}`);
+              sections = normalizeSummarySections(data, rawInput);
+            } catch (err) {
+              errors.push(`Worker: ${err.message}`);
+            }
+
+            if (!sections.length) {
+              try {
+                const readerUrl = `https://r.jina.ai/${rawInput}`;
+                const ctrl = new AbortController();
+                const timer = setTimeout(() => ctrl.abort(), 12000);
+                const resp = await fetch(readerUrl, { signal: ctrl.signal });
+                clearTimeout(timer);
+                if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+                const text = await resp.text();
+                sections = normalizeSummarySections({ title: rawInput, extract: text }, rawInput);
+              } catch (err) {
+                errors.push(`Proxy: ${err.message}`);
+              }
+            }
+          } else {
+            try {
+              const searchUrl = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(rawInput)}&srlimit=1&format=json&origin=*`;
+              const searchData = await fetchJsonWithTimeout(searchUrl);
+              const hitTitle = searchData?.query?.search?.[0]?.title;
+              if (!hitTitle) throw new Error('No matching article');
+              const pageUrl = `https://en.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&exsectionformat=plain&redirects=1&titles=${encodeURIComponent(hitTitle)}&format=json&origin=*`;
+              const pageData = await fetchJsonWithTimeout(pageUrl);
+              const pages = pageData?.query?.pages || {};
+              const pageObj = Object.values(pages)[0] || {};
+              sections = normalizeSummarySections({ title: pageObj.title || hitTitle, extract: pageObj.extract || '' }, hitTitle);
+            } catch (err) {
+              errors.push(`Wiki: ${err.message}`);
+            }
+          }
+
+          if (!sections.length) {
+            els.summaryStatus.textContent = `Summary fetch failed${errors.length ? ` (${errors.join(' · ')})` : '.'}`;
+            return;
+          }
+
+          els.summaryContent.innerHTML = sections.map(s =>
+            `<div><div class="font-bold text-indigo-300 mb-1">${escapeHtml(s.heading)}</div><ul class="list-disc pl-4 space-y-1">${s.items.map(i => `<li>${escapeHtml(i)}</li>`).join('')}</ul></div>`
+          ).join('');
+          els.summaryContent.classList.remove('hidden');
+          els.summaryStatus.textContent = `Loaded ${sections.length} section${sections.length === 1 ? '' : 's'}.`;
+          document.getElementById('chapterSummariesSection')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         });
       }
 
