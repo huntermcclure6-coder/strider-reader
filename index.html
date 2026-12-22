@@ -1020,197 +1020,38 @@
       els.topPrevChapterBtn.addEventListener('click', () => renderChapter(state.currentChapterIdx - 1, 0));
       els.topNextChapterBtn.addEventListener('click', () => renderChapter(state.currentChapterIdx + 1, 0));
 
-      // Reading Mode buttons & BeeLine settings
-      function syncBeelineInputs() {
-        els.beelinePresetSelect.value = state.beelineColors.preset || 'custom';
-        els.beelineColorA.value = state.beelineColors.a;
-        els.beelineColorMid.value = state.beelineColors.mid;
-        els.beelineColorB.value = state.beelineColors.b;
-      }
-      function saveBeelineColors() {
-        localStorage.setItem('strider_beeline_colors', JSON.stringify(state.beelineColors));
-        if ((state.beelineEnabled || state.mode === 'beeline') && state.chapters.length) {
-          renderChapter(state.currentChapterIdx, els.mainReader.scrollTop);
-        }
-      }
-      els.beelinePresetSelect.addEventListener('change', e => {
-        const key = e.target.value;
-        state.beelineColors.preset = key;
-        if (BEELINE_PRESETS[key]) {
-          state.beelineColors.a = BEELINE_PRESETS[key].a;
-          state.beelineColors.mid = BEELINE_PRESETS[key].mid;
-          state.beelineColors.b = BEELINE_PRESETS[key].b;
-          syncBeelineInputs();
-        }
-        saveBeelineColors();
-      });
-      [
-        ['beelineColorA', 'a'],
-        ['beelineColorMid', 'mid'],
-        ['beelineColorB', 'b']
-      ].forEach(([elKey, colorKey]) => {
-        els[elKey].addEventListener('input', e => {
-          state.beelineColors[colorKey] = e.target.value;
-          state.beelineColors.preset = 'custom';
-          els.beelinePresetSelect.value = 'custom';
-          saveBeelineColors();
-        });
-      });
-      syncBeelineInputs();
-
-      function applyMode(mode) {
-        if (state.beelineEnabled === undefined) {
-          state.beelineEnabled = localStorage.getItem('strider_beeline_enabled') === '1' || state.mode === 'beeline';
-        }
-
-        if (mode === 'normal') {
-          state.mode = 'normal';
-          state.fadeEnabled = false;
-          state.beelineEnabled = false;
-        } else if (mode === 'fade') {
-          state.fadeEnabled = !state.fadeEnabled;
-          state.mode = state.fadeEnabled ? 'fade' : (state.beelineEnabled ? 'beeline' : 'normal');
-        } else if (mode === 'beeline') {
-          state.beelineEnabled = !state.beelineEnabled;
-          state.mode = state.beelineEnabled ? 'beeline' : (state.fadeEnabled ? 'fade' : 'normal');
-        } else {
-          state.mode = mode;
-        }
-
-        localStorage.setItem('strider_mode', state.mode);
-        localStorage.setItem('strider_fade_enabled', state.fadeEnabled ? '1' : '0');
-        localStorage.setItem('strider_beeline_enabled', state.beelineEnabled ? '1' : '0');
-
-        const isNormal = !state.fadeEnabled && !state.beelineEnabled;
-        document.querySelectorAll('.mode-btn').forEach(btn => {
-          const m = btn.dataset.mode;
-          const active =
-            (m === 'normal' && isNormal) ||
-            (m === 'fade' && state.fadeEnabled) ||
-            (m === 'beeline' && state.beelineEnabled);
-          btn.className = `mode-btn py-1.5 rounded-lg text-[11px] font-semibold border transition ${
-            active ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
-          }`;
-        });
-        document.querySelectorAll('#fadeStrengthSelect').forEach(sel => {
-          sel.value = state.fadeStrength;
-        });
-        document.querySelectorAll('#beelineSettings').forEach(el => {
-          el.classList.toggle('hidden', !state.beelineEnabled);
-        });
-        if (state.chapters.length) renderChapter(state.currentChapterIdx, els.mainReader.scrollTop);
-      }
-      document.querySelectorAll('#fadeStrengthSelect').forEach(sel => {
-        sel.value = state.fadeStrength;
-        sel.addEventListener('change', e => {
-          state.fadeStrength = e.target.value || 'medium';
-          localStorage.setItem('strider_fade_strength', state.fadeStrength);
-          document.querySelectorAll('#fadeStrengthSelect').forEach(other => {
-            other.value = state.fadeStrength;
-          });
-          if (state.chapters.length) renderChapter(state.currentChapterIdx, els.mainReader.scrollTop);
-        });
-      });
-      document.querySelectorAll('.mode-btn').forEach(btn => btn.addEventListener('click', () => applyMode(btn.dataset.mode)));
-      state.beelineEnabled = localStorage.getItem('strider_beeline_enabled') === '1' || state.mode === 'beeline';
-      applyMode(state.mode);
-
-      // --- Progress HUD ---
-      function updateProgressHud() {
+      // Mobile side-tap to turn chapters (ignores interactive elements & text selection)
+      els.mainReader.addEventListener('click', e => {
         if (!state.chapters.length) return;
-        const ch = state.chapters[state.currentChapterIdx];
-        const maxScroll = Math.max(1, els.mainReader.scrollHeight - els.mainReader.clientHeight);
-        const chFrac = Math.min(1, Math.max(0, els.mainReader.scrollTop / maxScroll));
-        const chPct = Math.round(chFrac * 100);
-        const bookPct = Math.round(((state.currentChapterIdx + chFrac) / state.chapters.length) * 100);
-        const wordsLeft = Math.max(0, Math.round((ch?.wordCount || 0) * (1 - chFrac)));
-        const minsLeft = Math.max(1, Math.round(wordsLeft / 250));
-        els.chapterMetaHeader.textContent = `${ch.title} • ${ch.wordCount.toLocaleString()} words • ~${minsLeft} min left`;
-        if (state.progressScope === 'book') {
-          els.progressHudBtn.textContent = `Book ${bookPct}% (${state.currentChapterIdx + 1}/${state.chapters.length})`;
-        } else {
-          els.progressHudBtn.textContent = `Ch ${chPct}% • ${minsLeft}m`;
+        if (window.innerWidth >= 1024) return;
+        if (e.target.closest('button, a, input, select, textarea, mark, #chapterNavBottom, #chapterSummariesSection')) return;
+        if (window.getSelection && String(window.getSelection()).trim()) return;
+        const rect = els.mainReader.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        if (x < rect.width * 0.22 && state.currentChapterIdx > 0) {
+          renderChapter(state.currentChapterIdx - 1, 0);
+        } else if (x > rect.width * 0.78 && state.currentChapterIdx < state.chapters.length - 1) {
+          renderChapter(state.currentChapterIdx + 1, 0);
         }
-      }
-      let scrollSaveTimer = null;
-      els.mainReader.addEventListener('scroll', () => {
-        updateProgressHud();
-        clearTimeout(scrollSaveTimer);
-        scrollSaveTimer = setTimeout(saveProgress, 250);
       });
-      els.progressHudBtn.addEventListener('click', () => {
-        state.progressScope = state.progressScope === 'chapter' ? 'book' : 'chapter';
-        localStorage.setItem('strider_progress_scope', state.progressScope);
-        updateProgressHud();
-      });
-      els.backToTopBtn.addEventListener('click', () => els.mainReader.scrollTo({ top: 0, behavior: 'smooth' }));
 
-      // --- Auto-Scroll ---
-      let autoScrollRaf = null;
-      let autoScrollLastTs = 0;
-      let autoScrollCarry = 0;
-
-      function syncAutoScrollUI() {
-        els.autoScrollTopSpeedVal.textContent = String(state.autoScrollSpeed);
-        els.autoScrollBtn.textContent = state.autoScrolling ? 'Pause' : 'Scroll';
-        els.autoScrollBtn.className = `px-2 py-1 text-[11px] font-semibold transition ${
-          state.autoScrolling ? 'bg-indigo-600 text-white' : 'text-slate-200 hover:bg-slate-700'
-        }`;
-        els.hudAutoScrollBtn.textContent = state.autoScrolling ? '⏸' : '▶';
-      }
-      function stopAutoScroll() {
-        state.autoScrolling = false;
-        if (autoScrollRaf) { cancelAnimationFrame(autoScrollRaf); autoScrollRaf = null; }
-        autoScrollLastTs = 0;
-        autoScrollCarry = 0;
-        syncAutoScrollUI();
-      }
-      function autoScrollStep(ts) {
-        if (!state.autoScrolling) return;
-        if (!autoScrollLastTs) autoScrollLastTs = ts;
-        const dt = Math.min(0.1, (ts - autoScrollLastTs) / 1000);
-        autoScrollLastTs = ts;
-        autoScrollCarry += state.autoScrollSpeed * dt;
-        const px = Math.floor(autoScrollCarry);
-        if (px >= 1) {
-          autoScrollCarry -= px;
-          els.mainReader.scrollTop += px;
-          if (els.mainReader.scrollTop + els.mainReader.clientHeight >= els.mainReader.scrollHeight - 2) {
-            stopAutoScroll();
-            showToast('Reached end of chapter');
-            return;
-          }
-        }
-        autoScrollRaf = requestAnimationFrame(autoScrollStep);
-      }
-      function toggleAutoScroll() {
-        if (state.autoScrolling) stopAutoScroll();
-        else {
-          state.autoScrolling = true;
-          autoScrollLastTs = 0;
-          syncAutoScrollUI();
-          autoScrollRaf = requestAnimationFrame(autoScrollStep);
-        }
-      }
-      function setAutoScrollSpeed(val) {
-        state.autoScrollSpeed = Math.max(5, Math.min(180, Math.round(val)));
-        localStorage.setItem('strider_autoscroll_speed', String(state.autoScrollSpeed));
-        syncAutoScrollUI();
-      }
-      els.autoScrollBtn.addEventListener('click', toggleAutoScroll);
-      els.hudAutoScrollBtn.addEventListener('click', toggleAutoScroll);
-      els.autoScrollDecBtn.addEventListener('click', () => setAutoScrollSpeed(state.autoScrollSpeed - 5));
-      els.autoScrollIncBtn.addEventListener('click', () => setAutoScrollSpeed(state.autoScrollSpeed + 5));
-      syncAutoScrollUI();
-
-      // --- Typography, Theme, Spotlight ---
-      els.spacingBtn.addEventListener('click', e => {
-        e.stopPropagation();
-        els.spacingPopover.classList.toggle('hidden');
-      });
-      document.addEventListener('click', e => {
-        if (!e.target.closest('#spacingPopover') && !e.target.closest('#spacingBtn')) {
-          els.spacingPopover.classList.add('hidden');
+      // Keyboard shortcuts for chapter stepping, auto-scroll, and find
+      document.addEventListener('keydown', e => {
+        const tag = (e.target?.tagName || '').toLowerCase();
+        if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) return;
+        if (e.key === 'ArrowLeft' && state.chapters.length && state.currentChapterIdx > 0) {
+          e.preventDefault();
+          renderChapter(state.currentChapterIdx - 1, 0);
+        } else if (e.key === 'ArrowRight' && state.chapters.length && state.currentChapterIdx < state.chapters.length - 1) {
+          e.preventDefault();
+          renderChapter(state.currentChapterIdx + 1, 0);
+        } else if (e.key === ' ' && state.chapters.length) {
+          e.preventDefault();
+          toggleAutoScroll();
+        } else if (e.key === '/' && els.findBar && els.findInput) {
+          e.preventDefault();
+          els.findBar.classList.remove('hidden');
+          els.findInput.focus();
         }
       });
       function applyReaderTheme(theme) {
