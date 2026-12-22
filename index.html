@@ -535,6 +535,79 @@
       els.openSidebarBtn.addEventListener('click', e => { e.stopPropagation(); openSidebar(); });
       els.closeSidebarBtn.addEventListener('click', e => { e.stopPropagation(); closeSidebar(); });
       els.sidebarBackdrop.addEventListener('click', e => { e.stopPropagation(); closeSidebar(); });
+      if (els.sidebar) {
+        els.sidebar.addEventListener('click', e => { e.stopPropagation(); });
+      }
+
+      // --- Aa Typography / Theme / Mode Popover ---
+      if (els.spacingBtn && els.spacingPopover) {
+        els.spacingBtn.addEventListener('click', e => {
+          e.stopPropagation();
+          els.spacingPopover.classList.toggle('hidden');
+        });
+        els.spacingPopover.addEventListener('click', e => {
+          e.stopPropagation();
+        });
+        document.addEventListener('click', () => {
+          els.spacingPopover.classList.add('hidden');
+        });
+      }
+
+      function syncModeButtonsUI() {
+        document.querySelectorAll('.mode-btn').forEach(btn => {
+          const m = btn.dataset.mode;
+          const active = (m === 'fade' && state.fadeEnabled) || (m === 'beeline' && state.beelineEnabled) || (m === 'normal' && !state.fadeEnabled && !state.beelineEnabled);
+          btn.classList.toggle('bg-indigo-600', active);
+          btn.classList.toggle('text-white', active);
+          btn.classList.toggle('border-indigo-500', active);
+          btn.classList.toggle('bg-slate-900', !active);
+          btn.classList.toggle('text-slate-300', !active);
+          btn.classList.toggle('border-slate-700', !active);
+        });
+        if (els.beelineSettings) {
+          els.beelineSettings.classList.toggle('hidden', !state.beelineEnabled);
+        }
+        if (els.fadeStrengthSelect) {
+          els.fadeStrengthSelect.value = state.fadeStrength || 'medium';
+        }
+      }
+
+      if (state.beelineEnabled === undefined) {
+        state.beelineEnabled = state.mode === 'beeline';
+      }
+      if (state.mode === 'fade' && localStorage.getItem('strider_fade_enabled') === null) {
+        state.fadeEnabled = true;
+      }
+
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const m = btn.dataset.mode;
+          if (m === 'normal') {
+            state.fadeEnabled = false;
+            state.beelineEnabled = false;
+            state.mode = 'normal';
+          } else if (m === 'fade') {
+            state.fadeEnabled = !state.fadeEnabled;
+            state.mode = state.beelineEnabled ? 'beeline' : (state.fadeEnabled ? 'fade' : 'normal');
+          } else if (m === 'beeline') {
+            state.beelineEnabled = !state.beelineEnabled;
+            state.mode = state.beelineEnabled ? 'beeline' : (state.fadeEnabled ? 'fade' : 'normal');
+          }
+          localStorage.setItem('strider_mode', state.mode);
+          localStorage.setItem('strider_fade_enabled', state.fadeEnabled ? '1' : '0');
+          syncModeButtonsUI();
+          if (state.chapters.length) renderChapter(state.currentChapterIdx, els.mainReader.scrollTop);
+        });
+      });
+
+      if (els.fadeStrengthSelect) {
+        els.fadeStrengthSelect.addEventListener('change', e => {
+          state.fadeStrength = e.target.value || 'medium';
+          localStorage.setItem('strider_fade_strength', state.fadeStrength);
+          if (state.chapters.length) renderChapter(state.currentChapterIdx, els.mainReader.scrollTop);
+        });
+      }
+      syncModeButtonsUI();
 
       // --- Server Settings Toggle & Persistence ---
       function loadServerConfig() {
@@ -1169,6 +1242,119 @@
           els.findInput.focus();
         }
       });
+
+      // --- In-Chapter Find / Search ---
+      function clearFindHighlights() {
+        if (!els.readerContent) return;
+        els.readerContent.querySelectorAll('mark.sf-find-hit').forEach(mark => {
+          const parent = mark.parentNode;
+          if (!parent) return;
+          parent.replaceChild(document.createTextNode(mark.textContent || ''), mark);
+          parent.normalize();
+        });
+        state.findHits = [];
+        state.findHitIdx = -1;
+        if (els.findCount) els.findCount.textContent = '0 / 0';
+      }
+
+      function focusFindHit(idx) {
+        const hits = state.findHits || [];
+        if (!hits.length) {
+          if (els.findCount) els.findCount.textContent = '0 / 0';
+          return;
+        }
+        const wrapped = ((idx % hits.length) + hits.length) % hits.length;
+        state.findHitIdx = wrapped;
+        hits.forEach((el, i) => el.classList.toggle('sf-find-active', i === wrapped));
+        hits[wrapped].scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (els.findCount) els.findCount.textContent = `${wrapped + 1} / ${hits.length}`;
+      }
+
+      function runChapterFind(query, jumpToFirst = true) {
+        clearFindHighlights();
+        const q = String(query || '').trim();
+        if (!q || !els.readerContent) return;
+        const qLower = q.toLowerCase();
+
+        const walker = document.createTreeWalker(els.readerContent, NodeFilter.SHOW_TEXT, {
+          acceptNode(node) {
+            if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+            const p = node.parentElement;
+            if (!p || p.closest('mark.sf-find-hit, script, style')) return NodeFilter.FILTER_REJECT;
+            return NodeFilter.FILTER_ACCEPT;
+          }
+        });
+
+        const textNodes = [];
+        let cur;
+        while ((cur = walker.nextNode())) textNodes.push(cur);
+
+        const hits = [];
+        textNodes.forEach(node => {
+          const text = node.nodeValue;
+          const lower = text.toLowerCase();
+          let start = 0;
+          let idx = lower.indexOf(qLower, start);
+          if (idx === -1) return;
+          const frag = document.createDocumentFragment();
+          while (idx !== -1) {
+            if (idx > start) frag.appendChild(document.createTextNode(text.slice(start, idx)));
+            const mark = document.createElement('mark');
+            mark.className = 'sf-find-hit';
+            mark.textContent = text.slice(idx, idx + q.length);
+            frag.appendChild(mark);
+            hits.push(mark);
+            start = idx + q.length;
+            idx = lower.indexOf(qLower, start);
+          }
+          if (start < text.length) frag.appendChild(document.createTextNode(text.slice(start)));
+          node.parentNode?.replaceChild(frag, node);
+        });
+
+        state.findHits = hits;
+        if (hits.length) {
+          focusFindHit(jumpToFirst ? 0 : state.findHitIdx);
+        } else if (els.findCount) {
+          els.findCount.textContent = '0 / 0';
+        }
+      }
+
+      if (els.toggleFindBtn && els.findBar && els.findInput) {
+        els.toggleFindBtn.addEventListener('click', () => {
+          const willOpen = els.findBar.classList.contains('hidden');
+          els.findBar.classList.toggle('hidden', !willOpen);
+          if (willOpen) {
+            els.findInput.focus();
+            els.findInput.select();
+            if (els.findInput.value.trim()) runChapterFind(els.findInput.value, true);
+          } else {
+            clearFindHighlights();
+          }
+        });
+      }
+      if (els.findInput) {
+        els.findInput.addEventListener('input', e => runChapterFind(e.target.value, true));
+        els.findInput.addEventListener('keydown', e => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            if (!state.findHits.length) runChapterFind(els.findInput.value, true);
+            else focusFindHit(e.shiftKey ? state.findHitIdx - 1 : state.findHitIdx + 1);
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            clearFindHighlights();
+            els.findBar?.classList.add('hidden');
+          }
+        });
+      }
+      if (els.findNextBtn) els.findNextBtn.addEventListener('click', () => focusFindHit(state.findHitIdx + 1));
+      if (els.findPrevBtn) els.findPrevBtn.addEventListener('click', () => focusFindHit(state.findHitIdx - 1));
+      if (els.findCloseBtn) {
+        els.findCloseBtn.addEventListener('click', () => {
+          clearFindHighlights();
+          els.findBar?.classList.add('hidden');
+        });
+      }
+
       function applyReaderTheme(theme) {
         const themes = {
           dark: { bg: '#020617', text: '#e2e8f0' },
