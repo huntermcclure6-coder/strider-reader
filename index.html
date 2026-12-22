@@ -116,7 +116,17 @@
         </div>
 
         <!-- Server Library Results -->
-        <div id="serverLibraryList" class="hidden space-y-1.5 pt-2 border-t border-slate-800 max-h-40 overflow-y-auto"></div>
+        <div id="serverLibraryWrap" class="hidden space-y-2 pt-2 border-t border-slate-800">
+          <div class="flex items-center justify-between gap-2">
+            <span id="serverLibraryHeading" class="text-[11px] font-semibold text-slate-400">Server Library</span>
+            <button id="serverBackToLibsBtn" type="button" class="hidden text-[10px] font-semibold text-indigo-400 hover:text-indigo-300">← Libraries</button>
+          </div>
+          <div id="serverSearchWrap" class="hidden flex items-center gap-1.5">
+            <input id="serverSearchInput" type="search" placeholder="Search books by title or author..." class="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500" />
+            <button id="serverSearchClearBtn" type="button" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-semibold text-slate-300">Clear</button>
+          </div>
+          <div id="serverLibraryList" class="space-y-1.5 max-h-48 overflow-y-auto"></div>
+        </div>
 
         <!-- Saved Library (IndexedDB) -->
         <div class="pt-2 border-t border-slate-800 space-y-1.5">
@@ -386,7 +396,9 @@
         summariesByKey: {}, // normalized chapter key -> [paragraphs]
         progressScope: localStorage.getItem('strider_progress_scope') || 'chapter',
         insightsHidden: false,
-        imageBlobUrls: {} // zip path -> objectURL
+        imageBlobUrls: {}, // zip path -> objectURL
+        serverItems: [],
+        serverViewingBooks: false
       };
 
       const BEELINE_PRESETS = {
@@ -458,6 +470,12 @@
         serverLibraryIdInput: document.getElementById('serverLibraryIdInput'),
         saveServerBtn: document.getElementById('saveServerBtn'),
         loadServerLibraryBtn: document.getElementById('loadServerLibraryBtn'),
+        serverLibraryWrap: document.getElementById('serverLibraryWrap'),
+        serverLibraryHeading: document.getElementById('serverLibraryHeading'),
+        serverBackToLibsBtn: document.getElementById('serverBackToLibsBtn'),
+        serverSearchWrap: document.getElementById('serverSearchWrap'),
+        serverSearchInput: document.getElementById('serverSearchInput'),
+        serverSearchClearBtn: document.getElementById('serverSearchClearBtn'),
         serverLibraryList: document.getElementById('serverLibraryList'),
         toast: document.getElementById('toast')
       };
@@ -519,6 +537,52 @@
           console.warn('IndexedDB save failed:', err);
         }
       }
+      async function deleteBookFromLibrary(id, title) {
+        try {
+          const db = await openDb();
+          const tx = db.transaction(STORE_NAME, 'readwrite');
+          tx.objectStore(STORE_NAME).delete(id);
+          await new Promise(res => { tx.oncomplete = res; });
+          try {
+            localStorage.removeItem(progressKey(title));
+          } catch {}
+
+          // If the removed book is currently open, reset the reader UI cleanly
+          if ((state.bookTitle || '').toLowerCase().trim() === id) {
+            Object.values(state.imageBlobUrls).forEach(u => {
+              try { URL.revokeObjectURL(u); } catch {}
+            });
+            state.imageBlobUrls = {};
+            state.zip = null;
+            state.bookTitle = '';
+            state.chapters = [];
+            state.currentChapterIdx = 0;
+            els.bookTitleHeader.textContent = 'Strider Reader';
+            els.chapterMetaHeader.textContent = 'No book loaded';
+            els.chapterSelect.disabled = true;
+            els.chapterSelect.innerHTML = '<option>No chapters</option>';
+            els.prevChapterBtn.disabled = true;
+            els.nextChapterBtn.disabled = true;
+            els.bottomChapterNav.classList.add('hidden');
+            els.progressHudBtn.classList.add('hidden');
+            els.exportEpubBtn.disabled = true;
+            els.aiInsightsCard.classList.add('hidden');
+            els.readerContent.innerHTML = `
+              <div class="mt-16 p-8 bg-slate-900/60 border border-slate-800 rounded-3xl text-center space-y-3">
+                <h3 class="text-xl font-bold text-white">Open an EPUB to Start Reading</h3>
+                <p class="text-sm text-slate-400 max-w-md mx-auto">
+                  Your book was removed from the Saved Library. Choose another EPUB anytime to keep reading.
+                </p>
+              </div>
+            `;
+          }
+          showToast(`Removed "${title}"`);
+          renderSavedLibrary();
+        } catch (err) {
+          console.warn('IndexedDB delete failed:', err);
+          showToast(`Failed to remove book: ${err.message}`, 3500);
+        }
+      }
       async function renderSavedLibrary() {
         try {
           const db = await openDb();
@@ -534,20 +598,41 @@
             els.savedLibraryList.innerHTML = '';
             books.forEach(book => {
               const prog = getProgress(book.title);
-              const row = document.createElement('button');
-              row.type = 'button';
-              row.className = 'w-full text-left px-2.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 transition flex items-center justify-between gap-2';
-              row.innerHTML = `
+              const row = document.createElement('div');
+              row.className = 'w-full px-2.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 transition flex items-center justify-between gap-2';
+
+              const openBtn = document.createElement('button');
+              openBtn.type = 'button';
+              openBtn.className = 'flex-1 min-w-0 text-left flex items-center justify-between gap-2';
+              openBtn.innerHTML = `
                 <div class="min-w-0">
                   <div class="text-xs font-semibold text-slate-200 truncate">${escapeHtml(book.title)}</div>
                   <div class="text-[10px] text-slate-400">${prog ? `Ch ${prog.chapterIdx + 1}` : 'Unread'}</div>
                 </div>
                 <span class="text-[10px] text-indigo-400 font-bold shrink-0">Open</span>
               `;
-              row.addEventListener('click', () => {
+              openBtn.addEventListener('click', () => {
                 loadEpubArrayBuffer(book.data, book.title);
                 closeSidebar();
               });
+
+              const removeBtn = document.createElement('button');
+              removeBtn.type = 'button';
+              removeBtn.className = 'p-1 rounded-md text-slate-500 hover:text-rose-400 hover:bg-slate-950 transition shrink-0';
+              removeBtn.title = `Remove "${book.title}" from Saved Library`;
+              removeBtn.setAttribute('aria-label', `Remove ${book.title}`);
+              removeBtn.innerHTML = `
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+              `;
+              removeBtn.addEventListener('click', e => {
+                e.stopPropagation();
+                deleteBookFromLibrary(book.id, book.title);
+              });
+
+              row.appendChild(openBtn);
+              row.appendChild(removeBtn);
               els.savedLibraryList.appendChild(row);
             });
           };
@@ -1166,6 +1251,57 @@
       applyTextAlign(localStorage.getItem('strider_text_align') || 'left');
 
       // Server config toggle & load
+      let serverLoadedItems = [];
+      let serverLoadedIsBooks = false;
+
+      function renderServerItems(query = '') {
+        const q = String(query || '').toLowerCase().trim();
+        const filtered = q
+          ? serverLoadedItems.filter(it => {
+              const title = (it.name || it.media?.metadata?.title || it.id || '').toLowerCase();
+              const author = (it.media?.metadata?.authorName || '').toLowerCase();
+              return title.includes(q) || author.includes(q);
+            })
+          : serverLoadedItems;
+
+        if (!filtered.length) {
+          els.serverLibraryList.innerHTML = `<p class="text-[11px] text-slate-500">${q ? 'No matching books.' : 'Connected, but no items found.'}</p>`;
+          return;
+        }
+        els.serverLibraryList.innerHTML = '';
+        filtered.forEach(it => {
+          const title = it.name || it.media?.metadata?.title || it.id;
+          const author = it.media?.metadata?.authorName || '';
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'w-full text-left px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 transition';
+          btn.innerHTML = `
+            <div class="text-[11px] font-semibold text-slate-200 truncate">${escapeHtml(title)}</div>
+            ${author ? `<div class="text-[10px] text-slate-400 truncate">${escapeHtml(author)}</div>` : ''}
+          `;
+          if (!serverLoadedIsBooks && it.id) {
+            btn.title = 'Click to load items from this library';
+            btn.addEventListener('click', () => {
+              els.serverLibraryIdInput.value = it.id;
+              els.loadServerLibraryBtn.click();
+            });
+          }
+          els.serverLibraryList.appendChild(btn);
+        });
+      }
+
+      els.serverSearchInput.addEventListener('input', e => renderServerItems(e.target.value));
+      els.serverSearchClearBtn.addEventListener('click', () => {
+        els.serverSearchInput.value = '';
+        renderServerItems('');
+        els.serverSearchInput.focus();
+      });
+      els.serverBackToLibsBtn.addEventListener('click', () => {
+        els.serverLibraryIdInput.value = '';
+        els.serverSearchInput.value = '';
+        els.loadServerLibraryBtn.click();
+      });
+
       els.toggleServerConfigBtn.addEventListener('click', () => {
         els.serverConfigPanel.classList.toggle('hidden');
       });
@@ -1182,7 +1318,7 @@
         const token = els.serverTokenInput.value.trim();
         const libId = els.serverLibraryIdInput.value.trim();
         if (!base) return showToast('Enter a server URL first');
-        els.serverLibraryList.classList.remove('hidden');
+        els.serverLibraryWrap.classList.remove('hidden');
         els.serverLibraryList.innerHTML = '<p class="text-[11px] text-slate-400">Connecting to server...</p>';
         try {
           const url = libId ? `${base}/api/libraries/${encodeURIComponent(libId)}/items` : `${base}/api/libraries`;
@@ -1195,33 +1331,21 @@
           }
           if (!resp.ok) throw new Error(`HTTP ${resp.status} from ${url}`);
           const data = await resp.json();
-          const items = data.results || data.libraries || [];
-          if (!items.length) {
-            els.serverLibraryList.innerHTML = '<p class="text-[11px] text-slate-500">Connected, but no items found.</p>';
-            return;
-          }
-          els.serverLibraryList.innerHTML = '';
-          items.forEach(it => {
-            const label = it.name || it.media?.metadata?.title || it.id;
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'w-full text-left px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[11px] text-slate-200 truncate transition';
-            btn.textContent = label;
-            if (!libId && it.id) {
-              btn.title = 'Click to load items from this library';
-              btn.addEventListener('click', () => {
-                els.serverLibraryIdInput.value = it.id;
-                els.loadServerLibraryBtn.click();
-              });
-            }
-            els.serverLibraryList.appendChild(btn);
-          });
-          showToast(`Loaded ${items.length} ${libId ? 'books' : 'libraries'}`);
+          serverLoadedItems = data.results || data.libraries || [];
+          serverLoadedIsBooks = Boolean(libId);
+          els.serverLibraryHeading.textContent = serverLoadedIsBooks ? `Books (${serverLoadedItems.length})` : `Libraries (${serverLoadedItems.length})`;
+          els.serverBackToLibsBtn.classList.toggle('hidden', !serverLoadedIsBooks);
+          els.serverSearchWrap.classList.toggle('hidden', !serverLoadedIsBooks);
+          els.serverSearchInput.value = '';
+          renderServerItems('');
+          showToast(`Loaded ${serverLoadedItems.length} ${serverLoadedIsBooks ? 'books' : 'libraries'}`);
         } catch (err) {
           const isCors = err.name === 'TypeError' && /failed to fetch/i.test(err.message);
           const msg = isCors
             ? 'Blocked by CORS or unreachable server. Allow CORS headers on your reverse proxy for books.goontherserver.com.'
             : err.message;
+          els.serverSearchWrap.classList.add('hidden');
+          els.serverBackToLibsBtn.classList.add('hidden');
           els.serverLibraryList.innerHTML = `<p class="text-[11px] text-rose-400 leading-snug">${escapeHtml(msg)}</p>`;
           showToast(`Server error: ${isCors ? 'CORS / Network blocked' : err.message}`, 4500);
         }
