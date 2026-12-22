@@ -1,9 +1,9 @@
-const CACHE_NAME = 'strider-pwa-v1';
+const CACHE_NAME = 'strider-pwa-v2';
 const SHELL_FILES = [
   './',
   './index.html',
   './manifest.json',
-  './strider-icon.jpg'
+  './strider-icon.png'
 ];
 
 self.addEventListener('install', event => {
