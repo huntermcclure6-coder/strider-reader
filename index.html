@@ -1272,12 +1272,25 @@
         filtered.forEach(it => {
           const title = it.name || it.media?.metadata?.title || it.id;
           const author = it.media?.metadata?.authorName || '';
+          const hasEpub = Boolean(
+            it.media?.ebookFile ||
+            it.media?.ebookFormat === 'epub' ||
+            (Array.isArray(it.libraryFiles) && it.libraryFiles.some(f => /\.epub$/i.test(f?.metadata?.filename || '')))
+          );
+          const hasAudio = Boolean((it.media?.numAudioFiles || 0) > 0 || (Array.isArray(it.media?.audioFiles) && it.media.audioFiles.length > 0));
           const btn = document.createElement('button');
           btn.type = 'button';
-          btn.className = 'w-full text-left px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 transition';
+          btn.className = 'w-full text-left px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 transition flex items-center justify-between gap-2';
           btn.innerHTML = `
-            <div class="text-[11px] font-semibold text-slate-200 truncate">${escapeHtml(title)}</div>
-            ${author ? `<div class="text-[10px] text-slate-400 truncate">${escapeHtml(author)}</div>` : ''}
+            <div class="min-w-0">
+              <div class="text-[11px] font-semibold text-slate-200 truncate">${escapeHtml(title)}</div>
+              ${author ? `<div class="text-[10px] text-slate-400 truncate">${escapeHtml(author)}</div>` : ''}
+            </div>
+            ${serverLoadedIsBooks ? `<span class="text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
+              hasEpub
+                ? 'bg-indigo-600/30 text-indigo-300 border border-indigo-500/40'
+                : (hasAudio ? 'bg-slate-800 text-slate-400 border border-slate-700' : 'bg-slate-800/60 text-slate-500')
+            }">${hasEpub ? 'EPUB' : (hasAudio ? 'Audio' : 'Check')}</span>` : ''}
           `;
           if (!serverLoadedIsBooks && it.id) {
             btn.title = 'Click to load items from this library';
@@ -1285,9 +1298,60 @@
               els.serverLibraryIdInput.value = it.id;
               els.loadServerLibraryBtn.click();
             });
+          } else if (serverLoadedIsBooks && it.id) {
+            btn.title = 'Click to download and open the EPUB in Strider';
+            btn.addEventListener('click', () => openServerBook(it));
           }
           els.serverLibraryList.appendChild(btn);
         });
+      }
+
+      async function openServerBook(item) {
+        const base = els.serverUrlInput.value.trim().replace(/\/+$/, '');
+        const token = els.serverTokenInput.value.trim();
+        const title = item.name || item.media?.metadata?.title || 'Server Book';
+        if (!base || !item?.id) return showToast('Missing server URL or book ID');
+
+        const headers = token ? { Authorization: `Bearer ${token}` } : {};
+        try {
+          showToast(`Fetching "${title}" details...`, 4000);
+          const itemResp = await fetch(`${base}/api/items/${encodeURIComponent(item.id)}`, { headers });
+          if (!itemResp.ok) throw new Error(`HTTP ${itemResp.status} loading item details`);
+          const fullItem = await itemResp.json();
+
+          // Prefer the attached ebookFile, then look for any .epub inside libraryFiles
+          let epubFile = fullItem.media?.ebookFile || null;
+          if (!epubFile && Array.isArray(fullItem.libraryFiles)) {
+            epubFile = fullItem.libraryFiles.find(f =>
+              /\.epub$/i.test(f?.metadata?.filename || f?.metadata?.ext || '')
+            ) || null;
+          }
+
+          if (!epubFile) {
+            showToast(`No EPUB attached to "${title}" (audio only).`, 4500);
+            return;
+          }
+
+          const downloadUrl = epubFile.ino
+            ? `${base}/api/items/${encodeURIComponent(item.id)}/file/${encodeURIComponent(epubFile.ino)}/download`
+            : `${base}/api/items/${encodeURIComponent(item.id)}/ebook`;
+
+          showToast(`Downloading EPUB for "${title}"...`, 6000);
+          let fileResp = await fetch(downloadUrl, { headers });
+          if (!fileResp.ok && epubFile.ino) {
+            // Fallback to Audiobookshelf's direct ebook endpoint
+            fileResp = await fetch(`${base}/api/items/${encodeURIComponent(item.id)}/ebook`, { headers });
+          }
+          if (!fileResp.ok) throw new Error(`HTTP ${fileResp.status} downloading EPUB`);
+
+          const buffer = await fileResp.arrayBuffer();
+          await loadEpubArrayBuffer(buffer, title);
+          await saveBookToLibrary(state.bookTitle || title, buffer);
+          closeSidebar();
+        } catch (err) {
+          console.error('Server book load error:', err);
+          showToast(`Failed to open "${title}": ${err.message}`, 4500);
+        }
       }
 
       els.serverSearchInput.addEventListener('input', e => renderServerItems(e.target.value));
