@@ -401,6 +401,7 @@
   <script>
     (() => {
       const DEFAULT_WORKER_URL = 'https://strider.huntermcclure6.workers.dev';
+      const DEFAULT_CLOUD_SYNC_URL = 'https://script.google.com/macros/s/AKfycbyP1ABzsZrhiN-iAA_AqViExhZgyC3bFf2eTLW6JOJc836EEX_88BvcVWoXwPiiqWUmEQ/exec';
       const DB_NAME = 'strider_library_db';
       const DB_STORE = 'books';
 
@@ -477,6 +478,10 @@
         bookmarksList: document.getElementById('bookmarksList'),
         summaryUrlInput: document.getElementById('summaryUrlInput'),
         fetchSummaryBtn: document.getElementById('fetchSummaryBtn'),
+        cloudSyncUrlInput: document.getElementById('cloudSyncUrlInput'),
+        saveCloudSyncUrlBtn: document.getElementById('saveCloudSyncUrlBtn'),
+        cloudSyncNowBtn: document.getElementById('cloudSyncNowBtn'),
+        cloudSyncStatus: document.getElementById('cloudSyncStatus'),
         toggleAllSummariesBtn: document.getElementById('toggleAllSummariesBtn'),
         summaryStatus: document.getElementById('summaryStatus'),
         summaryContent: document.getElementById('summaryContent'),
@@ -751,8 +756,111 @@
       }
 
       // --- Progress & Bookmarks ---
+      function getCloudSyncUrl() {
+        return DEFAULT_CLOUD_SYNC_URL;
+      }
+      function setCloudSyncStatus(msg) {
+        if (els.cloudSyncStatus) els.cloudSyncStatus.textContent = msg;
+      }
+      async function cloudPost(payload) {
+        const url = getCloudSyncUrl();
+        if (!url || !payload?.book) return;
+        try {
+          await fetch(url, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(payload)
+          });
+          setCloudSyncStatus('Synced to Sheet ✓');
+        } catch {
+          setCloudSyncStatus('Sync failed (saved locally)');
+        }
+      }
+      async function pullBookFromCloud(bookTitle) {
+        const url = getCloudSyncUrl();
+        if (!url || !bookTitle) return;
+        try {
+          setCloudSyncStatus('Checking Sheet...');
+          const resp = await fetch(`${url}?action=load&book=${encodeURIComponent(bookTitle)}`);
+          if (!resp.ok) throw new Error('HTTP ' + resp.status);
+          const data = await resp.json();
+          const key = bookTitle.toLowerCase().trim();
+          let updated = false;
+          if (data.summaries?.[key]?.sections?.length) {
+            const s = data.summaries[key];
+            localStorage.setItem(summariesKey(bookTitle), JSON.stringify({ sections: s.sections, url: s.url || '' }));
+            if (state.bookTitle === bookTitle) {
+              state.summarySections = s.sections;
+              if (els.summaryUrlInput && s.url) els.summaryUrlInput.value = s.url;
+              renderChapterSummary();
+            }
+            updated = true;
+          }
+          if (data.bookmarks?.[key] && Array.isArray(data.bookmarks[key])) {
+            localStorage.setItem(bookmarksKey(bookTitle), JSON.stringify(data.bookmarks[key]));
+            if (state.bookTitle === bookTitle) renderBookmarks();
+            updated = true;
+          }
+          setCloudSyncStatus(updated ? 'Synced from Sheet ✓' : 'Up to date ✓');
+        } catch {
+          setCloudSyncStatus('Offline (using localStorage)');
+        }
+      }
+
+      if (els.cloudSyncUrlInput) {
+        els.cloudSyncUrlInput.value = getCloudSyncUrl();
+      }
+      if (els.saveCloudSyncUrlBtn) {
+        els.saveCloudSyncUrlBtn.addEventListener('click', () => {
+          const val = (els.cloudSyncUrlInput?.value || '').trim();
+          localStorage.setItem('strider_cloud_sync_url', val);
+          setCloudSyncStatus(val ? 'URL saved ✓' : 'Offline (localStorage only)');
+          showToast(val ? 'Cloud Sync URL saved' : 'Cloud Sync cleared');
+          if (val && state.bookTitle) pullBookFromCloud(state.bookTitle);
+        });
+      }
+      if (els.cloudSyncNowBtn) {
+        els.cloudSyncNowBtn.addEventListener('click', async () => {
+          if (!getCloudSyncUrl()) return showToast('Enter a Sheet Web App URL first');
+          if (!state.bookTitle) return showToast('Open a book first');
+          await pullBookFromCloud(state.bookTitle);
+          showToast('Cloud sync complete');
+        });
+      }
+
       function progressKey(title) {
         return `strider_progress_${(title || '').toLowerCase().trim()}`;
+      }
+      let cloudProgressTimer = null;
+      function saveProgress() {
+        if (!state.bookTitle) return;
+        const payload = {
+          chapterIdx: state.currentChapterIdx,
+          scrollTop: els.mainReader.scrollTop
+        };
+        try {
+          localStorage.setItem(progressKey(state.bookTitle), JSON.stringify(payload));
+        } catch {}
+        if (getCloudSyncUrl()) {
+          clearTimeout(cloudProgressTimer);
+          cloudProgressTimer = setTimeout(() => {
+            cloudPost({ action: 'saveProgress', book: state.bookTitle, ...payload });
+          }, 1500);
+        }
+      }
+      function bookmarksKey(title) {
+        return `strider_bookmarks_${(title || '').toLowerCase().trim()}`;
+      }
+      function summariesKey(title) {
+        return `strider_summaries_${(title || '').toLowerCase().trim()}`;
+      }
+      function saveSummariesForBook(title, sections, url = '') {
+        if (!title || !Array.isArray(sections) || !sections.length) return;
+        try {
+          localStorage.setItem(summariesKey(title), JSON.stringify({ sections, url }));
+        } catch {}
+        cloudPost({ action: 'saveSummary', book: title, url, sections });
       }
       function saveProgress() {
         if (!state.bookTitle) return;
@@ -815,6 +923,7 @@
             const next = getBookmarks(state.bookTitle).filter((_, i) => i !== idx);
             localStorage.setItem(bookmarksKey(state.bookTitle), JSON.stringify(next));
             renderBookmarks();
+            cloudPost({ action: 'saveBookmarks', book: state.bookTitle, bookmarks: next });
           });
           row.appendChild(jumpBtn);
           row.appendChild(delBtn);
@@ -836,6 +945,7 @@
         });
         localStorage.setItem(bookmarksKey(state.bookTitle), JSON.stringify(list.slice(0, 30)));
         renderBookmarks();
+        cloudPost({ action: 'saveBookmarks', book: state.bookTitle, bookmarks: list.slice(0, 30) });
         showToast(`Bookmarked ${ch?.title || `Chapter ${state.currentChapterIdx + 1}`} - ${pct}%`);
       });
 
@@ -1119,6 +1229,7 @@
           saveProgress();
           renderBookmarks();
           syncProgressToServer();
+          pullBookFromCloud(title);
         } catch (err) {
           console.error('EPUB load error:', err);
           showToast(err?.message || 'Failed to load EPUB.');
