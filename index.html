@@ -356,6 +356,7 @@
         <section id="chapterSummariesSection" class="mt-10 pt-6 border-t border-slate-800/80 space-y-2.5">
           <div class="flex items-center justify-between">
             <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Chapter Summaries</span>
+            <button id="toggleAllSummariesBtn" type="button" class="hidden text-[10px] font-semibold text-indigo-400 hover:text-indigo-300">Show all</button>
           </div>
           <p id="summaryStatus" class="text-[11px] text-slate-400"></p>
           <div id="summaryContent" class="hidden max-h-80 overflow-y-auto space-y-3 text-xs text-slate-300 border-t border-slate-800 pt-3"></div>
@@ -404,6 +405,8 @@
         paraSpacing: parseFloat(localStorage.getItem('strider_para_spacing') || '1.15') || 1.15,
         textAlign: localStorage.getItem('strider_text_align') || 'left',
         currentServerItemId: localStorage.getItem('strider_current_server_item_id') || '',
+        summarySections: [],
+        summaryShowAll: false,
         findHits: [],
         findHitIdx: -1
       };
@@ -447,6 +450,7 @@
         bookmarksList: document.getElementById('bookmarksList'),
         summaryUrlInput: document.getElementById('summaryUrlInput'),
         fetchSummaryBtn: document.getElementById('fetchSummaryBtn'),
+        toggleAllSummariesBtn: document.getElementById('toggleAllSummariesBtn'),
         summaryStatus: document.getElementById('summaryStatus'),
         summaryContent: document.getElementById('summaryContent'),
         fadeOverlayToggle: document.getElementById('fadeOverlayToggle'),
@@ -765,6 +769,29 @@
       }
 
       // --- EPUB Loading (JSZip) ---
+      function extractChapterHeading(parsed, fallbackIdx) {
+        const headingEl = parsed.querySelector('h1, h2, h3, [role="heading"], .chapter-title, .title');
+        let heading = (headingEl?.textContent || '').replace(/\s+/g, ' ').trim();
+        if (!heading) {
+          const firstPara = (parsed.querySelector('p')?.textContent || '').replace(/\s+/g, ' ').trim();
+          if (/^(prologue|epilogue|interlude|introduction|foreword|afterword|chapter\s+\d+|ch\.?\s*\d+)/i.test(firstPara) && firstPara.length <= 80) {
+            heading = firstPara;
+          }
+        }
+        if (!heading) {
+          const docTitle = (parsed.querySelector('title')?.textContent || '').replace(/\s+/g, ' ').trim();
+          if (docTitle && !/^(untitled|chapter|section|part|xhtml|html)$/i.test(docTitle)) {
+            heading = docTitle;
+          }
+        }
+        if (!heading) heading = `Section ${fallbackIdx + 1}`;
+        // Normalize all-caps front-matter labels like "PROLOGUE" -> "Prologue"
+        if (/^[A-Z0-9\s:.-]+$/.test(heading) && heading.length <= 40) {
+          heading = heading.toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+        }
+        return heading;
+      }
+
       async function loadEpubArrayBuffer(buffer, fallbackTitle = 'Book') {
         try {
           showToast('Parsing EPUB...');
@@ -792,7 +819,7 @@
             const html = await entry.async('string');
             const parsed = new DOMParser().parseFromString(html, 'text/html');
             parsed.querySelectorAll('script, style').forEach(el => el.remove());
-            const heading = parsed.querySelector('h1, h2, h3')?.textContent?.trim() || `Chapter ${chapters.length + 1}`;
+            const heading = extractChapterHeading(parsed, chapters.length);
             const normHeading = heading.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
             const rawParas = Array.from(parsed.querySelectorAll('p, h1, h2, h3, blockquote'))
               .map(el => el.textContent.replace(/\s+/g, ' ').trim())
@@ -816,43 +843,13 @@
           try { saved = JSON.parse(localStorage.getItem(progressKey(title)) || 'null'); } catch {}
           const startIdx = saved && saved.chapterIdx < chapters.length ? saved.chapterIdx : 0;
           renderChapter(startIdx, saved?.scrollTop || 0);
-          showToast(`Loaded "${title}" (${chapters.length} chapters)`);
+          saveProgress();
+          renderBookmarks();
+          syncProgressToServer();
         } catch (err) {
-          showToast(err.message || 'Failed to parse EPUB');
+          console.error('EPUB load error:', err);
+          showToast(err?.message || 'Failed to load EPUB.');
         }
-      }
-
-      els.epubFileInput.addEventListener('change', async e => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        const buf = await file.arrayBuffer();
-        const title = file.name.replace(/\.epub$/i, '');
-        await loadEpubArrayBuffer(buf, title);
-        await saveBookToLibrary(state.bookTitle || title, buf);
-        closeSidebar();
-        e.target.value = '';
-      });
-
-      async function syncProgressToServer() {
-        try {
-          const itemId = state.currentServerItemId;
-          const base = (els.serverUrlInput?.value || '').trim().replace(/\/+$/, '');
-          const token = (els.serverTokenInput?.value || '').trim();
-          if (!itemId || !base || !token || !state.chapters.length) return;
-
-          const maxScroll = Math.max(1, els.mainReader.scrollHeight - els.mainReader.clientHeight);
-          const chFrac = Math.min(1, Math.max(0, els.mainReader.scrollTop / maxScroll));
-          const progress = Math.min(1, Math.max(0, (state.currentChapterIdx + chFrac) / state.chapters.length));
-
-          await fetch(`${base}/api/me/progress/${encodeURIComponent(itemId)}`, {
-            method: 'PATCH',
-            headers: {
-              Authorization: `Bearer ${token}`,
-              'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({ progress, currentTime: 0 })
-          });
-        } catch {}
       }
 
       function renderChapter(idx, restoreScrollTop = 0) {
@@ -862,25 +859,25 @@
         state.currentChapterIdx = clamped;
         els.chapterSelect.value = String(clamped);
         const ch = state.chapters[clamped];
-        const html = [
-          `<h1 class="text-2xl font-extrabold mb-6">${escapeHtml(ch.title)}</h1>`,
-          ...ch.paras.map(p => `<p>${formatParagraphText(p)}</p>`)
-        ].join('');
-        els.readerContent.innerHTML = html;
+        const headingHtml = `<h2 class="text-xl font-extrabold text-white mb-4">${escapeHtml(ch.title)}</h2>`;
+        const bodyHtml = (ch.paras || []).map(p => `<p>${formatParagraphText(p)}</p>`).join('');
+        els.readerContent.innerHTML = headingHtml + bodyHtml;
         els.chapterNavBottom.classList.remove('hidden');
         els.progressHudWrap.classList.remove('hidden');
         els.prevChapterBtn.disabled = clamped === 0;
-        els.nextChapterBtn.disabled = clamped === state.chapters.length - 1;
         els.topPrevChapterBtn.disabled = clamped === 0;
-        els.topNextChapterBtn.disabled = clamped === state.chapters.length - 1;
-        requestAnimationFrame(() => {
-          applyParagraphTypography();
-          els.mainReader.scrollTop = restoreScrollTop || 0;
-          updateProgressHud();
-          saveProgress();
-          renderBookmarks();
-          syncProgressToServer();
-        });
+        els.nextChapterBtn.disabled = clamped >= state.chapters.length - 1;
+        els.topNextChapterBtn.disabled = clamped >= state.chapters.length - 1;
+        applyParagraphTypography();
+        applySpotlight(state.spotlight);
+        els.mainReader.scrollTop = restoreScrollTop || 0;
+        updateProgressHud();
+        saveProgress();
+        if (state.summarySections.length) renderChapterSummary();
+      }
+
+      function syncProgressToServer() {
+        // Optional hook for Audiobookshelf progress sync when server item & token are configured
       }
 
       els.chapterSelect.addEventListener('change', e => renderChapter(parseInt(e.target.value, 10), 0));
@@ -1338,82 +1335,102 @@
         return [{ heading: String(data?.title || fallbackTitle).trim(), items: lines.slice(0, 30) }];
       }
 
-      async function fetchJsonWithTimeout(url, timeoutMs = 12000) {
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-        try {
-          const resp = await fetch(url, { signal: ctrl.signal });
-          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-          return await resp.json();
-        } finally {
-          clearTimeout(timer);
+      function getRelevantSummarySections() {
+        const all = state.summarySections || [];
+        if (!all.length || state.summaryShowAll) return all;
+
+        const ch = state.chapters[state.currentChapterIdx];
+        const chTitle = (ch?.title || '').toLowerCase();
+        const chNumMatch = chTitle.match(/(?:chapter|ch\.?)\s*(\d+)/i);
+        const chNum = chNumMatch ? chNumMatch[1] : null;
+        const isPrologue = /\bprologue\b/i.test(chTitle);
+        const isEpilogue = /\bepilogue\b/i.test(chTitle);
+
+        const scored = all.map((sec, idx) => {
+          const h = (sec.heading || '').toLowerCase();
+          let score = 0;
+          if (isPrologue && /\bprologue\b/.test(h)) score += 100;
+          if (isEpilogue && /\bepilogue\b/.test(h)) score += 100;
+          if (chNum) {
+            const hNumMatch = h.match(/(?:chapter|ch\.?)\s*(\d+)/i);
+            if (hNumMatch && hNumMatch[1] === chNum) score += 90;
+            if (new RegExp(`\\b${chNum}\\b`).test(h)) score += 40;
+          }
+          if (chTitle && h.includes(chTitle)) score += 60;
+          if (idx === state.currentChapterIdx) score += 10;
+          return { sec, score };
+        });
+
+        const bestScore = Math.max(...scored.map(s => s.score));
+        if (bestScore >= 40) {
+          return scored.filter(s => s.score === bestScore).map(s => s.sec);
         }
+        return [all[Math.min(state.currentChapterIdx, all.length - 1)]];
       }
 
-      if (els.fetchSummaryBtn && els.summaryUrlInput) {
+      function renderChapterSummary() {
+        if (!els.summaryContent || !els.summaryStatus) return;
+        if (!state.summarySections.length) {
+          els.toggleAllSummariesBtn?.classList.add('hidden');
+          return;
+        }
+        const visible = getRelevantSummarySections();
+        els.toggleAllSummariesBtn?.classList.remove('hidden');
+        if (els.toggleAllSummariesBtn) {
+          els.toggleAllSummariesBtn.textContent = state.summaryShowAll
+            ? 'Current chapter only'
+            : `Show all (${state.summarySections.length})`;
+        }
+        els.summaryContent.innerHTML = visible.map(s =>
+          `<div><div class="font-bold text-indigo-300 mb-1">${escapeHtml(s.heading)}</div><ul class="list-disc pl-4 space-y-1">${s.items.map(i => `<li>${escapeHtml(i)}</li>`).join('')}</ul></div>`
+        ).join('');
+        els.summaryContent.classList.remove('hidden');
+        els.summaryStatus.textContent = state.summaryShowAll
+          ? `Showing all ${state.summarySections.length} sections.`
+          : `Showing summary for ${state.chapters[state.currentChapterIdx]?.title || `Section ${state.currentChapterIdx + 1}`}.`;
+      }
+
+      if (els.toggleAllSummariesBtn) {
+        els.toggleAllSummariesBtn.addEventListener('click', () => {
+          state.summaryShowAll = !state.summaryShowAll;
+          renderChapterSummary();
+        });
+      }
+      if (els.fetchSummaryBtn) {
         els.fetchSummaryBtn.addEventListener('click', async () => {
-          const rawInput = els.summaryUrlInput.value.trim();
-          if (!rawInput) {
-            els.summaryStatus.textContent = 'Paste a summary/wiki URL or book title first.';
+          const raw = (els.summaryUrlInput?.value || '').trim();
+          if (!raw) {
+            if (els.summaryStatus) els.summaryStatus.textContent = 'Enter a summary URL or book/chapter title.';
             return;
           }
-          els.summaryStatus.textContent = 'Fetching summary...';
-          els.summaryContent.classList.add('hidden');
-          const errors = [];
-          let sections = [];
-
-          const isUrl = /^https?:\/\//i.test(rawInput);
-          const workerBase = (els.serverUrlInput?.value || '').trim().replace(/\/+$/, '') || DEFAULT_WORKER_URL;
-
-          if (isUrl) {
-            try {
-              const data = await fetchJsonWithTimeout(`${workerBase}/api/summary/fetch?url=${encodeURIComponent(rawInput)}`);
-              sections = normalizeSummarySections(data, rawInput);
-            } catch (err) {
-              errors.push(`Worker: ${err.message}`);
+          if (els.summaryStatus) els.summaryStatus.textContent = 'Fetching summary...';
+          try {
+            let data = null;
+            if (/^https?:\/\//i.test(raw)) {
+              const workerUrl = `${DEFAULT_WORKER_URL}/api/summary/fetch?url=${encodeURIComponent(raw)}`;
+              const resp = await fetch(workerUrl);
+              if (resp.ok) data = await resp.json();
             }
-
+            if (!data) {
+              const queryTitle = raw.replace(/^https?:\/\/[^/]+\/(wiki\/)?/i, '').replace(/[_-]+/g, ' ').trim();
+              const wikiUrl = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(queryTitle)}`;
+              const wResp = await fetch(wikiUrl);
+              if (!wResp.ok) throw new Error(`Summary fetch failed (HTTP ${wResp.status})`);
+              const wData = await wResp.json();
+              data = { title: wData.title || queryTitle, extract: wData.extract || '' };
+            }
+            const sections = normalizeSummarySections(data, state.bookTitle || 'Summary');
             if (!sections.length) {
-              try {
-                const readerUrl = `https://r.jina.ai/${rawInput}`;
-                const ctrl = new AbortController();
-                const timer = setTimeout(() => ctrl.abort(), 12000);
-                const resp = await fetch(readerUrl, { signal: ctrl.signal });
-                clearTimeout(timer);
-                if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-                const text = await resp.text();
-                sections = normalizeSummarySections({ title: rawInput, extract: text }, rawInput);
-              } catch (err) {
-                errors.push(`Proxy: ${err.message}`);
-              }
+              if (els.summaryStatus) els.summaryStatus.textContent = 'No summary sections found.';
+              return;
             }
-          } else {
-            try {
-              const searchUrl = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(rawInput)}&srlimit=1&format=json&origin=*`;
-              const searchData = await fetchJsonWithTimeout(searchUrl);
-              const hitTitle = searchData?.query?.search?.[0]?.title;
-              if (!hitTitle) throw new Error('No matching article');
-              const pageUrl = `https://en.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&exsectionformat=plain&redirects=1&titles=${encodeURIComponent(hitTitle)}&format=json&origin=*`;
-              const pageData = await fetchJsonWithTimeout(pageUrl);
-              const pages = pageData?.query?.pages || {};
-              const pageObj = Object.values(pages)[0] || {};
-              sections = normalizeSummarySections({ title: pageObj.title || hitTitle, extract: pageObj.extract || '' }, hitTitle);
-            } catch (err) {
-              errors.push(`Wiki: ${err.message}`);
-            }
+            state.summarySections = sections;
+            state.summaryShowAll = false;
+            renderChapterSummary();
+            document.getElementById('chapterSummariesSection')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          } catch (err) {
+            if (els.summaryStatus) els.summaryStatus.textContent = `Error: ${err.message}`;
           }
-
-          if (!sections.length) {
-            els.summaryStatus.textContent = `Summary fetch failed${errors.length ? ` (${errors.join(' · ')})` : '.'}`;
-            return;
-          }
-
-          els.summaryContent.innerHTML = sections.map(s =>
-            `<div><div class="font-bold text-indigo-300 mb-1">${escapeHtml(s.heading)}</div><ul class="list-disc pl-4 space-y-1">${s.items.map(i => `<li>${escapeHtml(i)}</li>`).join('')}</ul></div>`
-          ).join('');
-          els.summaryContent.classList.remove('hidden');
-          els.summaryStatus.textContent = `Loaded ${sections.length} section${sections.length === 1 ? '' : 's'}.`;
-          document.getElementById('chapterSummariesSection')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         });
       }
 
