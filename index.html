@@ -2,466 +2,466 @@
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Strider — EPUB Speed Reader</title>
-  <link rel="icon" type="image/jpeg" href="strider-icon.jpg" />
-  <link rel="apple-touch-icon" href="strider-icon.jpg" />
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#4f46e5" />
-  <!-- Tailwind CSS -->
+  <link rel="apple-touch-icon" href="strider-icon.jpg" />
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- JSZip for client-side EPUB reading & exporting -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-  <!-- Inter Font -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: { sans: ['Inter', 'sans-serif'] }
-        }
-      }
-    };
-  </script>
   <style>
-    body {
-      font-family: 'Inter', sans-serif;
+    :root {
+      color-scheme: dark;
     }
-    /* Custom scrollbar for dark mode */
-    ::-webkit-scrollbar { width: 8px; height: 8px; }
-    ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 999px; }
-    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.55); }
-
-    /* Reading content typography */
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      background: #020617;
+      color: #e2e8f0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    }
     #readerContent {
-      font-family: var(--sf-font-family, 'Inter', sans-serif);
-      text-align: var(--sf-text-align, left);
+      line-height: 1.85;
+      font-size: 1.125rem;
+      word-spacing: 0px;
+      margin: 0 auto;
     }
-    #readerContent p, #readerContent li, #readerContent blockquote {
-      margin-bottom: var(--sf-para-gap, 1.1em);
-      line-height: var(--sf-line-height, 1.75);
-      letter-spacing: var(--sf-letter-spacing, 0em);
-      word-spacing: var(--sf-word-spacing, 0em);
-      text-align: var(--sf-text-align, left);
+    #readerContent p {
+      margin-bottom: var(--para-spacing, 1.25em);
+      text-indent: var(--para-indent, 0em);
+      text-align: var(--text-align, left);
     }
-    #readerContent h1, #readerContent h2, #readerContent h3, #readerContent h4 {
-      font-weight: 700;
-      margin-top: 1.25em;
-      margin-bottom: 0.6em;
-      line-height: 1.3;
-    }
-    #readerContent h1 { font-size: 1.75rem; }
-    #readerContent h2 { font-size: 1.4rem; }
-    #readerContent h3 { font-size: 1.2rem; }
-
-    /* Word fading & emphasis */
-    .sf-key {
-      color: var(--sf-key-color, #ffffff);
-      font-weight: 600;
-      opacity: 1;
-      transition: opacity 0.15s ease;
-    }
+    .theme-dark { background: #020617; color: #e2e8f0; }
+    .theme-amoled { background: #000000; color: #cbd5e1; }
+    .theme-sepia { background: #f4ecd8; color: #3b2f2f; }
+    .theme-light { background: #f8fafc; color: #0f172a; }
     .sf-fade {
-      color: var(--sf-fade-color, #94a3b8);
-      opacity: var(--sf-fade-opacity, 0.28);
-      font-weight: 400;
+      opacity: var(--fade-opacity, 0.25);
       transition: opacity 0.15s ease;
     }
-    .sf-fade:hover {
-      opacity: 0.9;
+    .sf-hide {
+      display: none !important;
     }
-    .sf-strip-hidden {
-      display: none;
+    .sf-core {
+      font-weight: 500;
     }
-
-    /* BeeLine Reader gradient tinting (preserves fading opacity & bolding) */
-    .sf-beeline-word {
-      color: var(--bl-color, inherit) !important;
-      transition: color 0.15s ease, opacity 0.15s ease;
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.5);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(99, 102, 241, 0.45);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(99, 102, 241, 0.7);
     }
   </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+<body class="bg-slate-950 text-slate-200 overflow-hidden flex h-full">
 
-  <!-- Top Header -->
-  <header class="sticky top-0 z-30 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-    <div class="flex items-center gap-3">
-      <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center shadow-lg shadow-indigo-500/20">
-        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="sidebarBackdrop" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-30 hidden lg:hidden"></div>
+
+  <!-- Collapsible Sidebar -->
+  <aside id="sidebar" class="fixed inset-y-0 left-0 z-40 w-80 max-w-[85vw] bg-slate-900 border-r border-slate-800 flex flex-col transform -translate-x-full transition-transform duration-200 ease-out lg:static lg:translate-x-0 shrink-0">
+    <!-- Sidebar Header -->
+    <div class="p-4 border-b border-slate-800 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-xl bg-indigo-600 flex items-center justify-center text-white font-black text-sm shrink-0">S</div>
+        <div class="min-w-0">
+          <h1 class="font-bold text-sm text-white truncate">Strider</h1>
+          <p class="text-[11px] text-slate-400 truncate">EPUB Speed Reader</p>
+        </div>
+      </div>
+      <button id="closeSidebarBtn" type="button" class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition" aria-label="Close menu">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
         </svg>
-      </div>
-      <div>
-        <h1 class="text-base font-bold tracking-tight text-white">Strider</h1>
-        <p class="text-[11px] text-slate-400">EPUB Speed Reader &amp; Wiki Companion</p>
-      </div>
-    </div>
-
-    <!-- Mode Switcher & Spacing Popover Trigger -->
-    <div class="flex flex-wrap items-center gap-2">
-      <div class="inline-flex rounded-xl bg-slate-800 p-1 border border-slate-700" role="group" aria-label="Reading mode">
-        <button id="modeOriginalBtn" data-mode="original" class="px-3 py-1.5 rounded-lg text-xs font-medium transition bg-indigo-600 text-white">Original</button>
-        <button id="modeFadedBtn" data-mode="faded" class="px-3 py-1.5 rounded-lg text-xs font-medium transition text-slate-300 hover:text-white">Visual Fading</button>
-        <button id="modeStrippedBtn" data-mode="stripped" class="px-3 py-1.5 rounded-lg text-xs font-medium transition text-slate-300 hover:text-white">Telegraphic</button>
-      </div>
-
-      <!-- Theme Toggle -->
-      <button id="themeToggleBtn" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 transition">
-        Night Mode
-      </button>
-
-      <!-- BeeLine Reader Popover Toggle -->
-      <div class="relative">
-        <button id="beelineToggleBtn" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 transition" title="Configure BeeLine color gradient across lines">
-          BeeLine: Off
-        </button>
-        <div id="beelinePopover" class="hidden absolute right-0 mt-2 w-64 bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-4 z-50 space-y-3">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold text-white">BeeLine Reader</span>
-            <button id="closeBeelineBtn" class="text-slate-400 hover:text-white text-xs">Close</button>
-          </div>
-          <label class="flex items-center justify-between text-xs text-slate-300 cursor-pointer">
-            <span>Enable Color Gradients</span>
-            <input id="beelineEnableCheck" type="checkbox" class="w-4 h-4 accent-indigo-500 rounded cursor-pointer" />
-          </label>
-          <div>
-            <label for="beelinePaletteSelect" class="block text-xs text-slate-300 mb-1">Color Theme</label>
-            <select id="beelinePaletteSelect" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
-              <option value="classic">Classic (Blue / Red)</option>
-              <option value="cool">Cool (Blue / Purple)</option>
-              <option value="calm">Calm (Teal / Amber)</option>
-              <option value="contrast">High Contrast (Cyan / Yellow)</option>
-            </select>
-          </div>
-          <p class="text-[11px] text-slate-400 leading-snug">Works in Original, Visual Fading, and Telegraphic modes—and bakes into exported EPUBs.</p>
-        </div>
-      </div>
-
-      <!-- Spacing Popover Toggle -->
-      <div class="relative">
-        <button id="spacingBtn" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 transition">
-          Spacing &amp; Visuals
-        </button>
-        <div id="spacingPopover" class="hidden absolute right-0 mt-2 w-80 max-h-[80vh] overflow-y-auto bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-4 z-50 space-y-3">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold text-white">Reading Visuals (Moon+ Style)</span>
-            <button id="closeSpacingBtn" class="text-slate-400 hover:text-white text-xs">Close</button>
-          </div>
-          <div class="grid grid-cols-2 gap-2">
-            <label class="block text-xs text-slate-300">
-              Theme
-              <select id="readerThemeSelect" class="w-full mt-1 bg-slate-950 border border-slate-700 rounded-xl px-2 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
-                <option value="night">Night</option>
-                <option value="light">Light</option>
-                <option value="sepia">Sepia</option>
-                <option value="amoled">AMOLED Black</option>
-                <option value="solarized">Solarized Dark</option>
-              </select>
-            </label>
-            <label class="block text-xs text-slate-300">
-              Font Family
-              <select id="fontFamilySelect" class="w-full mt-1 bg-slate-950 border border-slate-700 rounded-xl px-2 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
-                <option value="'Inter', sans-serif">Inter (Sans)</option>
-                <option value="Georgia, serif">Georgia (Serif)</option>
-                <option value="'Merriweather', Georgia, serif">Merriweather</option>
-                <option value="'Trebuchet MS', Verdana, sans-serif">Open / Easy Read</option>
-                <option value="'Courier New', monospace">Monospace</option>
-              </select>
-            </label>
-          </div>
-          <div class="flex items-center justify-between text-xs text-slate-300">
-            <span>Text Alignment</span>
-            <div class="inline-flex rounded-lg bg-slate-950 p-0.5 border border-slate-700">
-              <button id="alignLeftBtn" type="button" class="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-indigo-600 text-white">Left</button>
-              <button id="alignJustifyBtn" type="button" class="px-2.5 py-1 rounded-md text-[11px] font-medium text-slate-300 hover:text-white">Justify</button>
-            </div>
-          </div>
-          <label class="block text-xs text-slate-300">
-            Font Size: <span id="fontSizeVal" class="font-semibold text-white">18px</span>
-            <input id="fontSizeSlider" type="range" min="14" max="32" step="1" value="18" class="w-full mt-1 accent-indigo-500" />
-          </label>
-          <label class="block text-xs text-slate-300">
-            Line Height: <span id="lineHeightVal" class="font-semibold text-white">1.75</span>
-            <input id="lineHeightSlider" type="range" min="1.2" max="2.6" step="0.05" value="1.75" class="w-full mt-1 accent-indigo-500" />
-          </label>
-          <label class="block text-xs text-slate-300">
-            Paragraph Gap: <span id="paraGapVal" class="font-semibold text-white">1.1em</span>
-            <input id="paraGapSlider" type="range" min="0.2" max="2.5" step="0.1" value="1.1" class="w-full mt-1 accent-indigo-500" />
-          </label>
-          <label class="block text-xs text-slate-300">
-            Letter Spacing: <span id="letterSpacingVal" class="font-semibold text-white">0em</span>
-            <input id="letterSpacingSlider" type="range" min="0" max="0.2" step="0.01" value="0" class="w-full mt-1 accent-indigo-500" />
-          </label>
-          <label class="block text-xs text-slate-300">
-            Word Spacing: <span id="wordSpacingVal" class="font-semibold text-white">0em</span>
-            <input id="wordSpacingSlider" type="range" min="0" max="0.5" step="0.02" value="0" class="w-full mt-1 accent-indigo-500" />
-          </label>
-          <label class="block text-xs text-slate-300">
-            Max Line Width: <span id="maxWidthVal" class="font-semibold text-white">760px</span>
-            <input id="maxWidthSlider" type="range" min="480" max="1200" step="20" value="760" class="w-full mt-1 accent-indigo-500" />
-          </label>
-          <label class="block text-xs text-slate-300">
-            Fade Opacity: <span id="fadeOpacityVal" class="font-semibold text-white">0.28</span>
-            <input id="fadeOpacitySlider" type="range" min="0.08" max="0.65" step="0.02" value="0.28" class="w-full mt-1 accent-indigo-500" />
-          </label>
-        </div>
-      </div>
-
-      <!-- Exit Button -->
-      <button id="exitServerBtn" class="px-3 py-1.5 rounded-xl bg-rose-900/60 hover:bg-rose-800 border border-rose-700/60 text-xs font-semibold text-rose-100 transition" title="Stop local Strider server and exit">
-        Exit
       </button>
     </div>
-  </header>
 
-  <div class="flex-1 flex flex-col lg:flex-row min-h-0">
-    <!-- Left Sidebar -->
-    <aside class="w-full lg:w-80 xl:w-96 shrink-0 bg-slate-900/60 border-b lg:border-b-0 lg:border-r border-slate-800 p-4 space-y-4 overflow-y-auto">
-      <!-- 1. Open EPUB -->
-      <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+    <!-- Sidebar Scrollable Controls -->
+    <div class="flex-1 overflow-y-auto p-4 space-y-4">
+
+      <!-- Book File & Library -->
+      <div class="bg-slate-950/60 border border-slate-800 rounded-2xl p-3 space-y-3">
         <div class="flex items-center justify-between">
-          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Book File</h2>
-          <span id="bookStatsBadge" class="text-[11px] text-slate-400">No book loaded</span>
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Book File</span>
+          <button id="toggleServerConfigBtn" type="button" class="text-[11px] font-semibold text-indigo-400 hover:text-indigo-300">Server</button>
         </div>
-        <label class="block cursor-pointer">
+
+        <label class="block w-full cursor-pointer">
           <input id="epubInput" type="file" accept=".epub" class="hidden" />
-          <div class="w-full text-center px-3 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition">
+          <div class="w-full py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold text-center transition">
             Open EPUB File
           </div>
         </label>
-      </section>
 
-      <!-- 2. Book Summary Lookup (Replaces Wiki-specific search) -->
-      <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
-        <div class="flex items-center justify-between">
-          <h2 class="text-xs font-semibold uppercase tracking-wider text-indigo-400">Book Summary Lookup</h2>
-          <span id="wikiStatusDot" class="inline-flex items-center gap-1.5 text-[11px] text-slate-400">
-            <span class="w-2 h-2 rounded-full bg-slate-500"></span> Ready
-          </span>
-        </div>
-
-        <div class="space-y-2">
-          <div>
-            <label class="text-[11px] text-slate-400">Paste Any Summary URL (SparkNotes, SuperSummary, Wikipedia, etc.)</label>
-            <div class="flex gap-2 mt-0.5">
-              <input id="wikiBaseUrl" type="text" value="" placeholder="https://www.supersummary.com/..." class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500" />
-              <button id="fetchSummaryUrlBtn" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-xs font-semibold text-white transition shrink-0">Fetch URL</button>
-            </div>
-          </div>
+        <!-- Server Config (Collapsible) -->
+        <div id="serverConfigPanel" class="hidden space-y-2 pt-2 border-t border-slate-800">
+          <p class="text-[11px] text-slate-400">Connect Audiobookshelf or custom EPUB server:</p>
+          <input id="serverUrlInput" type="url" placeholder="https://abs.yourdomain.com" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500" />
+          <input id="serverTokenInput" type="password" placeholder="API Token (Bearer)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500" />
+          <input id="serverLibraryIdInput" type="text" placeholder="Library ID (optional)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500" />
           <div class="flex gap-2">
-            <input id="wikiSearchInput" type="text" placeholder="Or search book title..." class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500" />
-            <button id="wikiSearchBtn" type="button" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition shrink-0">Search</button>
+            <button id="saveServerBtn" type="button" class="flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white">Save</button>
+            <button id="loadServerLibraryBtn" type="button" class="flex-1 py-1.5 rounded-lg bg-indigo-600/80 hover:bg-indigo-500 text-xs font-semibold text-white">Load Library</button>
           </div>
         </div>
 
-        <!-- Search Results -->
-        <div id="wikiResultsBox" class="hidden space-y-1.5 max-h-48 overflow-y-auto pr-1"></div>
+        <!-- Server Library Results -->
+        <div id="serverLibraryList" class="hidden space-y-1.5 pt-2 border-t border-slate-800 max-h-40 overflow-y-auto"></div>
 
-        <!-- Actions -->
-        <div class="grid grid-cols-2 gap-2">
-          <button id="fetchCurrentChapterWikiBtn" disabled class="px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 disabled:opacity-40 text-[11px] font-semibold text-white transition">Search This Book</button>
-          <button id="clearWikiBtn" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-medium text-slate-300 transition">Clear Insights</button>
-        </div>
-      </section>
-
-      <!-- 3. Export EPUB -->
-      <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
-        <div class="flex items-center justify-between gap-2">
-          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Export EPUB</h2>
-          <span id="exportEngineBadge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">Local Engine</span>
-        </div>
-        <p id="exportEngineDesc" class="text-[11px] text-slate-400 leading-relaxed">
-          Exports using the fast Local Engine plus any BeeLine colors, Wiki chapter summaries, and glossary entries.
-        </p>
-        <div class="grid grid-cols-1 gap-2">
-          <button id="exportFadedBtn" disabled class="w-full px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-xs font-semibold text-white transition">Export Faded EPUB</button>
-          <button id="exportStrippedBtn" disabled class="w-full px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-700 text-xs font-medium text-slate-200 transition">Export Stripped EPUB</button>
-        </div>
-      </section>
-    </aside>
-
-    <!-- Main Reader Area -->
-    <main class="flex-1 overflow-y-auto px-4 sm:px-8 py-6">
-      <div id="readerContainer" class="mx-auto space-y-5" style="max-width: 760px;">
-
-        <!-- Chapter Navigation Bar (Moved from sidebar) -->
-        <div id="chapterNavBar" class="flex flex-wrap items-center gap-2 bg-slate-900/90 border border-slate-800 rounded-2xl p-2.5 shadow-sm">
-          <button id="prevChapterBtn" disabled class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-medium text-slate-200 transition shrink-0">Prev</button>
-          <select id="chapterSelect" disabled class="flex-1 min-w-[180px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 disabled:opacity-50">
-            <option value="">Load an EPUB to browse chapters</option>
-          </select>
-          <button id="nextChapterBtn" disabled class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-medium text-slate-200 transition shrink-0">Next</button>
-        </div>
-
-        <!-- Collapsible Summary Card -->
-        <section id="aiInsightsCard" class="hidden bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-lg">
-          <div class="flex items-center justify-between px-4 py-2.5 bg-slate-800/60 border-b border-slate-800">
-            <span class="px-3 py-1 rounded-lg text-xs font-semibold bg-indigo-600 text-white">Chapter Summary</span>
-            <button id="toggleInsightsBtn" class="text-xs text-slate-400 hover:text-white">Hide</button>
+        <!-- Saved Library (IndexedDB) -->
+        <div class="pt-2 border-t border-slate-800 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-semibold text-slate-400">Saved Library</span>
+            <span id="savedLibraryCount" class="text-[10px] text-slate-500">0 books</span>
           </div>
+          <div id="savedLibraryList" class="space-y-1.5 max-h-40 overflow-y-auto">
+            <p class="text-[11px] text-slate-500 italic">Open an EPUB to save it here.</p>
+          </div>
+        </div>
+      </div>
 
-          <div id="insightsBody" class="p-4">
-            <!-- Summary Panel -->
-            <div id="aiSummaryPanel" class="space-y-2">
-              <p class="text-xs text-slate-400">No summary loaded for this chapter yet.</p>
+      <!-- Reading Mode -->
+      <div class="bg-slate-950/60 border border-slate-800 rounded-2xl p-3 space-y-2.5">
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400 block">Reading Mode</span>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button type="button" data-mode="original" class="mode-btn py-1.5 rounded-lg text-[11px] font-bold bg-indigo-600 text-white transition">Original</button>
+          <button type="button" data-mode="fade" class="mode-btn py-1.5 rounded-lg text-[11px] font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 transition">Fade</button>
+          <button type="button" data-mode="telegraphic" class="mode-btn py-1.5 rounded-lg text-[11px] font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 transition">Telegraphic</button>
+        </div>
+
+        <!-- Fade Opacity Slider -->
+        <div class="pt-1 space-y-1">
+          <div class="flex justify-between text-[11px] text-slate-400">
+            <span>Fade Opacity</span>
+            <span id="fadeOpacityVal">25%</span>
+          </div>
+          <input id="fadeOpacitySlider" type="range" min="0" max="80" value="25" class="w-full accent-indigo-500" />
+        </div>
+
+        <!-- BeeLine Toggle -->
+        <div class="pt-2 border-t border-slate-800 space-y-2">
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="text-xs font-semibold text-slate-200">BeeLine Gradient</p>
+              <p class="text-[10px] text-slate-400">Color-guides eye across lines</p>
+            </div>
+            <button id="beelineToggleBtn" type="button" class="px-3 py-1 rounded-full text-[11px] font-bold bg-slate-800 text-slate-300 border border-slate-700 transition">Off</button>
+          </div>
+          <!-- BeeLine Color Customization -->
+          <div id="beelineSettingsPanel" class="hidden space-y-2 pt-2 border-t border-slate-800/70">
+            <div class="flex items-center justify-between text-[11px] text-slate-400">
+              <span>Preset</span>
+              <select id="beelinePresetSelect" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-slate-200 focus:outline-none focus:border-indigo-500">
+                <option value="night">Night (Blue / Violet)</option>
+                <option value="classic">Classic (Blue / Red)</option>
+                <option value="sunset">Sunset (Amber / Rose)</option>
+                <option value="forest">Forest (Mint / Teal)</option>
+                <option value="custom">Custom</option>
+              </select>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-[11px] text-slate-400">
+              <label class="flex items-center justify-between bg-slate-900 border border-slate-700 rounded-lg px-2 py-1">
+                <span>Color A</span>
+                <input id="beelineColorA" type="color" value="#bedcff" class="w-5 h-5 bg-transparent border-0 cursor-pointer" />
+              </label>
+              <label class="flex items-center justify-between bg-slate-900 border border-slate-700 rounded-lg px-2 py-1">
+                <span>Color B</span>
+                <input id="beelineColorB" type="color" value="#ebc8ff" class="w-5 h-5 bg-transparent border-0 cursor-pointer" />
+              </label>
             </div>
           </div>
+        </div>
+      </div>
+
+      <!-- Book Summary Lookup -->
+      <div class="bg-slate-950/60 border border-slate-800 rounded-2xl p-3 space-y-2.5">
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400 block">Chapter Summaries</span>
+        <input id="summaryProxyInput" type="url" placeholder="Proxy URL (optional for GitHub Pages)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-200 focus:outline-none focus:border-indigo-500" />
+        <div class="flex gap-1.5">
+          <input id="summaryUrlInput" type="url" placeholder="Abidan Archive / Wiki URL" class="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-200 focus:outline-none focus:border-indigo-500" />
+          <button id="fetchSummaryBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold shrink-0">Fetch</button>
+        </div>
+        <label class="block w-full cursor-pointer">
+          <input id="importSummaryInput" type="file" accept=".json,.txt" class="hidden" />
+          <div class="w-full py-1.5 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold text-center border border-slate-700 transition">
+            Import Summary JSON / TXT
+          </div>
+        </label>
+      </div>
+
+      <!-- Export -->
+      <div class="bg-slate-950/60 border border-slate-800 rounded-2xl p-3 space-y-2">
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400 block">Export</span>
+        <button id="exportEpubBtn" type="button" class="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition disabled:opacity-40" disabled>
+          Export Modified EPUB
+        </button>
+        <p class="text-[10px] text-slate-400">Uses <code>!important</code> colors for Moon+ Reader mobile support.</p>
+      </div>
+
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <div class="flex-1 flex flex-col min-w-0 h-full relative">
+
+    <!-- Top Header -->
+    <header class="h-14 border-b border-slate-800 bg-slate-900/90 backdrop-blur px-3 sm:px-4 flex items-center justify-between gap-2 shrink-0 z-20">
+      <div class="flex items-center gap-2 min-w-0">
+        <button id="openSidebarBtn" type="button" class="lg:hidden p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 transition shrink-0" aria-label="Open menu">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
+          </svg>
+        </button>
+        <div class="min-w-0">
+          <h2 id="bookTitleHeader" class="text-sm font-bold text-white truncate">Strider Reader</h2>
+          <p id="chapterMetaHeader" class="text-[10px] text-slate-400 truncate">No book loaded</p>
+        </div>
+      </div>
+
+      <!-- Chapter Navigation Controls -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="prevChapterBtn" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 disabled:opacity-40 transition">← Previous</button>
+        <select id="chapterSelect" class="max-w-[140px] sm:max-w-[220px] bg-slate-950 border border-slate-700 rounded-xl px-2 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500" disabled>
+          <option>No chapters</option>
+        </select>
+        <button id="nextChapterBtn" type="button" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-bold text-white disabled:opacity-40 transition">Next →</button>
+
+        <!-- Spacing Popover Trigger -->
+        <div class="relative">
+          <button id="spacingBtn" type="button" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold" title="Typography & Theme">Aa</button>
+          <div id="spacingPopover" class="hidden absolute right-0 top-10 w-64 bg-slate-900 border border-slate-700 rounded-2xl p-3.5 shadow-2xl space-y-3 z-50 max-h-[80vh] overflow-y-auto">
+            <!-- Theme Picker -->
+            <div>
+              <span class="text-[11px] text-slate-400 block mb-1.5">Reader Theme</span>
+              <div class="grid grid-cols-4 gap-1.5">
+                <button type="button" data-theme="dark" class="theme-btn py-1 rounded-lg text-[10px] font-bold bg-slate-950 text-slate-200 border border-indigo-500">Dark</button>
+                <button type="button" data-theme="amoled" class="theme-btn py-1 rounded-lg text-[10px] font-bold bg-black text-slate-300 border border-slate-700">OLED</button>
+                <button type="button" data-theme="sepia" class="theme-btn py-1 rounded-lg text-[10px] font-bold bg-[#f4ecd8] text-[#3b2f2f] border border-slate-700">Sepia</button>
+                <button type="button" data-theme="light" class="theme-btn py-1 rounded-lg text-[10px] font-bold bg-white text-slate-900 border border-slate-700">Light</button>
+              </div>
+            </div>
+            <div class="pt-2 border-t border-slate-800">
+              <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+                <span>Font Size</span><span id="fontSizeVal">18px</span>
+              </div>
+              <input id="fontSizeSlider" type="range" min="14" max="30" value="18" class="w-full accent-indigo-500" />
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+                <span>Line Height</span><span id="lineHeightVal">1.85</span>
+              </div>
+              <input id="lineHeightSlider" type="range" min="1.3" max="2.6" step="0.05" value="1.85" class="w-full accent-indigo-500" />
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+                <span>Word Spacing</span><span id="wordSpacingVal">0px</span>
+              </div>
+              <input id="wordSpacingSlider" type="range" min="0" max="12" value="0" class="w-full accent-indigo-500" />
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+                <span>Reading Width</span><span id="maxWidthVal">720px</span>
+              </div>
+              <input id="maxWidthSlider" type="range" min="480" max="1100" step="20" value="720" class="w-full accent-indigo-500" />
+            </div>
+            <!-- Moon+ Reader Controls -->
+            <div class="pt-2 border-t border-slate-800 space-y-2.5">
+              <div>
+                <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+                  <span>Paragraph Indent</span><span id="paraIndentVal">0em</span>
+                </div>
+                <input id="paraIndentSlider" type="range" min="0" max="4" step="0.25" value="0" class="w-full accent-indigo-500" />
+              </div>
+              <div>
+                <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+                  <span>Paragraph Spacing</span><span id="paraSpacingVal">1.25em</span>
+                </div>
+                <input id="paraSpacingSlider" type="range" min="0" max="2.5" step="0.1" value="1.25" class="w-full accent-indigo-500" />
+              </div>
+              <div>
+                <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+                  <span>Side Padding</span><span id="sidePaddingVal">16px</span>
+                </div>
+                <input id="sidePaddingSlider" type="range" min="8" max="80" step="4" value="16" class="w-full accent-indigo-500" />
+              </div>
+              <div class="flex items-center justify-between text-[11px] text-slate-400">
+                <span>Alignment</span>
+                <div class="flex gap-1">
+                  <button type="button" data-align="left" class="align-btn px-2 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-bold">Left</button>
+                  <button type="button" data-align="justify" class="align-btn px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-[10px] font-bold">Justify</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Scrollable Reader Pane -->
+    <main id="mainReader" class="flex-1 overflow-y-auto px-4 sm:px-8 py-6 scroll-smooth">
+      <div id="readerWrapper" class="mx-auto w-full" style="max-width: 720px;">
+
+        <!-- Chapter Summary Card (No Lore Glossary) -->
+        <section id="aiInsightsCard" class="hidden mb-6 bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+          <div class="px-4 py-2.5 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between">
+            <span class="px-2.5 py-1 rounded-full bg-indigo-600/90 text-white text-xs font-bold">Chapter Summary</span>
+            <button id="toggleInsightsBtn" type="button" class="text-xs font-semibold text-slate-400 hover:text-white px-2 py-1 rounded-lg hover:bg-slate-800 transition">Hide</button>
+          </div>
+          <div id="aiInsightsBody" class="p-4 text-sm text-slate-300 space-y-2 leading-relaxed"></div>
         </section>
 
-        <!-- Chapter Heading -->
-        <div id="chapterHeader" class="hidden border-b border-slate-800 pb-3 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="chapterTitleHeading" class="text-xl sm:text-2xl font-bold text-white"></h2>
-          <span id="chapterMetaText" class="text-xs text-slate-400"></span>
-        </div>
-
-        <!-- Reader Content -->
-        <article id="readerContent" class="text-slate-200" style="font-size: 18px;">
-          <div class="text-center py-20 px-4 border border-dashed border-slate-800 rounded-3xl bg-slate-900/40">
-            <h3 class="text-lg font-semibold text-white">Open an EPUB to Start Reading</h3>
-            <p class="text-sm text-slate-400 mt-2 max-w-md mx-auto">
-              Your book loads in <strong class="text-slate-200">Original</strong> unfiltered mode. Switch to <strong class="text-slate-200">Visual Fading</strong>, <strong class="text-slate-200">Telegraphic</strong>, or <strong class="text-indigo-400">BeeLine Reader</strong> anytime—and Strider automatically remembers your last chapter and scroll position.
+        <!-- Chapter Content -->
+        <article id="readerContent" class="min-h-[60vh]">
+          <div class="mt-16 p-8 bg-slate-900/60 border border-slate-800 rounded-3xl text-center space-y-3">
+            <h3 class="text-xl font-bold text-white">Open an EPUB to Start Reading</h3>
+            <p class="text-sm text-slate-400 max-w-md mx-auto">
+              Your book loads in <span class="text-slate-200 font-semibold">Original</span> unfiltered mode. Switch to
+              <span class="text-slate-200 font-semibold">Visual Fading</span>,
+              <span class="text-slate-200 font-semibold">Telegraphic</span>, or
+              <span class="text-indigo-400 font-semibold">BeeLine Reader</span> anytime.
+              Progress is saved automatically.
             </p>
+            <div class="pt-2">
+              <button id="welcomeOpenBtn" type="button" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold transition">
+                Choose EPUB File
+              </button>
+            </div>
           </div>
         </article>
+
+        <!-- End-of-Chapter Prev / Next Bar -->
+        <div id="bottomChapterNav" class="hidden mt-12 pt-6 border-t border-slate-800 flex items-center justify-between gap-3 pb-16">
+          <button id="bottomPrevBtn" type="button" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-semibold text-slate-200 disabled:opacity-40 transition">← Previous Chapter</button>
+          <button id="bottomNextBtn" type="button" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-bold text-white disabled:opacity-40 transition">Next Chapter →</button>
+        </div>
+
       </div>
     </main>
-  </div>
 
-  <!-- Toast Notification -->
-  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden bg-slate-900 border border-slate-700 text-slate-100 text-xs font-medium px-4 py-2.5 rounded-xl shadow-2xl"></div>
+    <!-- Bottom-Right Progress HUD (Toggle Chapter % / Book %) -->
+    <button id="progressHudBtn" type="button" class="hidden fixed bottom-4 right-4 z-30 px-3 py-1.5 rounded-full bg-slate-900/90 border border-slate-700 text-slate-200 text-xs font-bold shadow-lg backdrop-blur hover:border-indigo-500 transition">
+      Ch 0%
+    </button>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="hidden fixed bottom-16 right-4 z-50 px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-100 text-xs font-semibold shadow-2xl"></div>
+  </div>
 
   <script>
     (() => {
-      // ============================================================
-      // CONSTANTS & STOPWORDS
-      // ============================================================
-      const GLOSSARY_CATEGORIES = ['Character', 'Group', 'Lore', 'Item', 'Place'];
-      const OLLAMA_NUM_CTX = 8192; // Pinned context for qwen2.5:32b on 24GB VRAM (no reloads)
-      const AI_BATCH_SIZE = 4;
-
       const STOPWORDS = new Set([
-        'a','an','the','and','or','but','if','then','else','when','at','by','for','with','about',
-        'against','between','into','through','during','before','after','above','below','to','from',
-        'up','down','in','out','on','off','over','under','again','further','once','here','there',
-        'where','why','how','all','any','both','each','few','more','most','other','some','such',
-        'only','own','same','so','than','too','very','s','t','can','will','just','should','now',
-        'is','am','are','was','were','be','been','being','have','has','had','having','do','does',
-        'did','doing','would','could','shall','may','might','must','of','as','it','its','he','him',
-        'his','she','her','hers','they','them','their','we','us','our','you','your','i','me','my',
-        'this','that','these','those','who','whom','which','what'
+        'a','an','the','and','or','but','if','then','else','when','at','by','for','with',
+        'about','against','between','into','through','during','before','after','above','below',
+        'to','from','up','down','in','out','on','off','over','under','again','further','once',
+        'here','there','where','why','how','all','any','both','each','few','more','most','other',
+        'some','such','no','nor','not','only','own','same','so','than','too','very','can','will',
+        'just','should','now','is','am','are','was','were','be','been','being','have','has','had',
+        'do','does','did','of','as','that','this','these','those','it','its','he','him','his',
+        'she','her','they','them','their','we','us','our','you','your','i','me','my'
       ]);
 
-      const NEGATIONS = new Set([
-        'not','no','never','none','neither','nor','nothing','nobody','nowhere',
-        'dont',"don't",'cant',"can't",'wont',"won't",'didnt',"didn't",'doesnt',"doesn't",
-        'isnt',"isn't",'arent',"aren't",'wasnt',"wasn't",'werent',"weren't",'without'
-      ]);
-
-      // ============================================================
-      // APPLICATION STATE
-      // ============================================================
       const state = {
-        bookTitle: 'Strider Book',
-        rawZip: null,
+        zip: null,
         opfPath: '',
         opfDir: '',
-        chapters: [], // { id, title, href, html }
+        bookTitle: '',
+        chapters: [], // { title, href, html, wordCount }
         currentChapterIdx: 0,
-        mode: 'original', // 'original' | 'faded' | 'stripped'
-        beelineEnabled: false,
-        beelinePalette: 'classic',
-        nightMode: true,
-        seriesContext: '',
-        seedGlossary: [], // Imported from prior book JSON
-        aiKeywordsByChapter: new Map(), // chapterIdx -> Array<Set<string> | null>
-        aiSummariesByChapter: new Map(), // chapterIdx -> Array<string>
-        aiGlossaryByChapter: new Map(), // chapterIdx -> Array<{ term, type, desc }>
-        glossaryFilter: 'all',
-        glossaryCategoryFilter: 'all',
-        aiActiveTab: 'summary'
+        mode: 'original',
+        fadeOpacity: 0.25,
+        beeline: false,
+        beelinePreset: localStorage.getItem('strider_beeline_preset') || 'night',
+        beelineColorA: localStorage.getItem('strider_beeline_color_a') || '#bedcff',
+        beelineColorB: localStorage.getItem('strider_beeline_color_b') || '#ebc8ff',
+        summariesByKey: {}, // normalized chapter key -> [paragraphs]
+        progressScope: localStorage.getItem('strider_progress_scope') || 'chapter',
+        insightsHidden: false,
+        imageBlobUrls: {} // zip path -> objectURL
       };
 
-      // ============================================================
-      // DOM ELEMENTS
-      // ============================================================
+      const BEELINE_PRESETS = {
+        night: ['#bedcff', '#ebc8ff'],
+        classic: ['#60a5fa', '#f87171'],
+        sunset: ['#fdba74', '#f472b6'],
+        forest: ['#6ee7b7', '#38bdf8']
+      };
+
       const els = {
+        sidebar: document.getElementById('sidebar'),
+        sidebarBackdrop: document.getElementById('sidebarBackdrop'),
+        openSidebarBtn: document.getElementById('openSidebarBtn'),
+        closeSidebarBtn: document.getElementById('closeSidebarBtn'),
         epubInput: document.getElementById('epubInput'),
-        bookStatsBadge: document.getElementById('bookStatsBadge'),
+        welcomeOpenBtn: document.getElementById('welcomeOpenBtn'),
+        bookTitleHeader: document.getElementById('bookTitleHeader'),
+        chapterMetaHeader: document.getElementById('chapterMetaHeader'),
         chapterSelect: document.getElementById('chapterSelect'),
         prevChapterBtn: document.getElementById('prevChapterBtn'),
         nextChapterBtn: document.getElementById('nextChapterBtn'),
-        chapterHeader: document.getElementById('chapterHeader'),
-        chapterTitleHeading: document.getElementById('chapterTitleHeading'),
-        chapterMetaText: document.getElementById('chapterMetaText'),
-        readerContainer: document.getElementById('readerContainer'),
+        bottomChapterNav: document.getElementById('bottomChapterNav'),
+        bottomPrevBtn: document.getElementById('bottomPrevBtn'),
+        bottomNextBtn: document.getElementById('bottomNextBtn'),
+        progressHudBtn: document.getElementById('progressHudBtn'),
+        mainReader: document.getElementById('mainReader'),
+        readerWrapper: document.getElementById('readerWrapper'),
         readerContent: document.getElementById('readerContent'),
-        modeOriginalBtn: document.getElementById('modeOriginalBtn'),
-        modeFadedBtn: document.getElementById('modeFadedBtn'),
-        modeStrippedBtn: document.getElementById('modeStrippedBtn'),
-        themeToggleBtn: document.getElementById('themeToggleBtn'),
+        modeBtns: document.querySelectorAll('.mode-btn'),
+        fadeOpacitySlider: document.getElementById('fadeOpacitySlider'),
+        fadeOpacityVal: document.getElementById('fadeOpacityVal'),
         beelineToggleBtn: document.getElementById('beelineToggleBtn'),
-        beelinePopover: document.getElementById('beelinePopover'),
-        closeBeelineBtn: document.getElementById('closeBeelineBtn'),
-        beelineEnableCheck: document.getElementById('beelineEnableCheck'),
-        beelinePaletteSelect: document.getElementById('beelinePaletteSelect'),
+        beelineSettingsPanel: document.getElementById('beelineSettingsPanel'),
+        beelinePresetSelect: document.getElementById('beelinePresetSelect'),
+        beelineColorA: document.getElementById('beelineColorA'),
+        beelineColorB: document.getElementById('beelineColorB'),
         spacingBtn: document.getElementById('spacingBtn'),
-        exitServerBtn: document.getElementById('exitServerBtn'),
         spacingPopover: document.getElementById('spacingPopover'),
-        closeSpacingBtn: document.getElementById('closeSpacingBtn'),
-        readerThemeSelect: document.getElementById('readerThemeSelect'),
-        fontFamilySelect: document.getElementById('fontFamilySelect'),
-        alignLeftBtn: document.getElementById('alignLeftBtn'),
-        alignJustifyBtn: document.getElementById('alignJustifyBtn'),
         fontSizeSlider: document.getElementById('fontSizeSlider'),
         fontSizeVal: document.getElementById('fontSizeVal'),
         lineHeightSlider: document.getElementById('lineHeightSlider'),
         lineHeightVal: document.getElementById('lineHeightVal'),
-        paraGapSlider: document.getElementById('paraGapSlider'),
-        paraGapVal: document.getElementById('paraGapVal'),
-        letterSpacingSlider: document.getElementById('letterSpacingSlider'),
-        letterSpacingVal: document.getElementById('letterSpacingVal'),
         wordSpacingSlider: document.getElementById('wordSpacingSlider'),
         wordSpacingVal: document.getElementById('wordSpacingVal'),
         maxWidthSlider: document.getElementById('maxWidthSlider'),
         maxWidthVal: document.getElementById('maxWidthVal'),
-        fadeOpacitySlider: document.getElementById('fadeOpacitySlider'),
-        fadeOpacityVal: document.getElementById('fadeOpacityVal'),
-        // Wiki
-        wikiBaseUrl: document.getElementById('wikiBaseUrl'),
-        fetchSummaryUrlBtn: document.getElementById('fetchSummaryUrlBtn'),
-        wikiSearchInput: document.getElementById('wikiSearchInput'),
-        wikiSearchBtn: document.getElementById('wikiSearchBtn'),
-        wikiResultsBox: document.getElementById('wikiResultsBox'),
-        wikiStatusDot: document.getElementById('wikiStatusDot'),
-        fetchCurrentChapterWikiBtn: document.getElementById('fetchCurrentChapterWikiBtn'),
-        clearWikiBtn: document.getElementById('clearWikiBtn'),
-        // Export
-        exportEngineBadge: document.getElementById('exportEngineBadge'),
-        exportEngineDesc: document.getElementById('exportEngineDesc'),
-        exportFadedBtn: document.getElementById('exportFadedBtn'),
-        exportStrippedBtn: document.getElementById('exportStrippedBtn'),
-        // Insights
+        themeBtns: document.querySelectorAll('.theme-btn'),
+        paraIndentSlider: document.getElementById('paraIndentSlider'),
+        paraIndentVal: document.getElementById('paraIndentVal'),
+        paraSpacingSlider: document.getElementById('paraSpacingSlider'),
+        paraSpacingVal: document.getElementById('paraSpacingVal'),
+        sidePaddingSlider: document.getElementById('sidePaddingSlider'),
+        sidePaddingVal: document.getElementById('sidePaddingVal'),
+        alignBtns: document.querySelectorAll('.align-btn'),
         aiInsightsCard: document.getElementById('aiInsightsCard'),
-        tabSummaryBtn: document.getElementById('tabSummaryBtn'),
-        tabGlossaryBtn: document.getElementById('tabGlossaryBtn'),
+        aiInsightsBody: document.getElementById('aiInsightsBody'),
         toggleInsightsBtn: document.getElementById('toggleInsightsBtn'),
-        insightsBody: document.getElementById('insightsBody'),
-        aiSummaryPanel: document.getElementById('aiSummaryPanel'),
-        aiGlossaryPanel: document.getElementById('aiGlossaryPanel'),
-        glossaryCountLabel: document.getElementById('glossaryCountLabel'),
-        glossaryCategorySelect: document.getElementById('glossaryCategorySelect'),
-        glossaryFilterSelect: document.getElementById('glossaryFilterSelect'),
-        glossaryList: document.getElementById('glossaryList'),
+        summaryProxyInput: document.getElementById('summaryProxyInput'),
+        summaryUrlInput: document.getElementById('summaryUrlInput'),
+        fetchSummaryBtn: document.getElementById('fetchSummaryBtn'),
+        importSummaryInput: document.getElementById('importSummaryInput'),
+        exportEpubBtn: document.getElementById('exportEpubBtn'),
+        savedLibraryList: document.getElementById('savedLibraryList'),
+        savedLibraryCount: document.getElementById('savedLibraryCount'),
+        toggleServerConfigBtn: document.getElementById('toggleServerConfigBtn'),
+        serverConfigPanel: document.getElementById('serverConfigPanel'),
+        serverUrlInput: document.getElementById('serverUrlInput'),
+        serverTokenInput: document.getElementById('serverTokenInput'),
+        serverLibraryIdInput: document.getElementById('serverLibraryIdInput'),
+        saveServerBtn: document.getElementById('saveServerBtn'),
+        loadServerLibraryBtn: document.getElementById('loadServerLibraryBtn'),
+        serverLibraryList: document.getElementById('serverLibraryList'),
         toast: document.getElementById('toast')
       };
 
-      // ============================================================
-      // UTILITIES
-      // ============================================================
       let toastTimer = null;
       function showToast(msg, ms = 2800) {
         els.toast.textContent = msg;
@@ -470,281 +470,148 @@
         toastTimer = setTimeout(() => els.toast.classList.add('hidden'), ms);
       }
 
-      function normalizeToken(w) {
-        return String(w || '').toLowerCase().replace(/^[^a-z0-9']+|[^a-z0-9']+$/gi, '');
+      // Sidebar drawer (mobile)
+      function openSidebar() {
+        els.sidebar.classList.remove('-translate-x-full');
+        els.sidebarBackdrop.classList.remove('hidden');
       }
+      function closeSidebar() {
+        els.sidebar.classList.add('-translate-x-full');
+        els.sidebarBackdrop.classList.add('hidden');
+      }
+      els.openSidebarBtn.addEventListener('click', openSidebar);
+      els.closeSidebarBtn.addEventListener('click', closeSidebar);
+      els.sidebarBackdrop.addEventListener('click', closeSidebar);
 
-      function escapeXml(str) {
-        return String(str || '')
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;')
-          .replace(/'/g, '&apos;');
+      // IndexedDB Saved Library
+      const DB_NAME = 'strider_library_db';
+      const STORE_NAME = 'books';
+      function openDb() {
+        return new Promise((resolve, reject) => {
+          try {
+            const req = indexedDB.open(DB_NAME, 1);
+            req.onupgradeneeded = e => {
+              const db = e.target.result;
+              if (!db.objectStoreNames.contains(STORE_NAME)) {
+                db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+              }
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          } catch (err) {
+            reject(err);
+          }
+        });
       }
-
-      function stripHtmlToText(html) {
-        const doc = new DOMParser().parseFromString(html || '', 'text/html');
-        return (doc.body.textContent || '').replace(/\s+/g, ' ').trim();
-      }
-      function getProgressStorageKey(title) {
-        return `strider_progress_${String(title || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 80)}`;
-      }
-      function saveReadingProgress() {
-        if (!state.chapters.length || !state.bookTitle) return;
-        const mainEl = els.readerContainer.closest('main');
-        const payload = {
-          chapterIdx: state.currentChapterIdx,
-          scrollTop: mainEl ? Math.round(mainEl.scrollTop) : 0,
-          updatedAt: Date.now()
-        };
+      async function saveBookToLibrary(title, arrayBuffer) {
         try {
-          localStorage.setItem(getProgressStorageKey(state.bookTitle), JSON.stringify(payload));
+          const db = await openDb();
+          const tx = db.transaction(STORE_NAME, 'readwrite');
+          tx.objectStore(STORE_NAME).put({
+            id: title.toLowerCase().trim(),
+            title,
+            data: arrayBuffer,
+            updatedAt: Date.now()
+          });
+          await new Promise(res => { tx.oncomplete = res; });
+          renderSavedLibrary();
         } catch (err) {
-          // Ignore storage quota errors
+          console.warn('IndexedDB save failed:', err);
         }
       }
-      function loadReadingProgress(title) {
+      async function renderSavedLibrary() {
         try {
-          const raw = localStorage.getItem(getProgressStorageKey(title));
-          return raw ? JSON.parse(raw) : null;
+          const db = await openDb();
+          const tx = db.transaction(STORE_NAME, 'readonly');
+          const req = tx.objectStore(STORE_NAME).getAll();
+          req.onsuccess = () => {
+            const books = (req.result || []).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+            els.savedLibraryCount.textContent = `${books.length} ${books.length === 1 ? 'book' : 'books'}`;
+            if (!books.length) {
+              els.savedLibraryList.innerHTML = '<p class="text-[11px] text-slate-500 italic">Open an EPUB to save it here.</p>';
+              return;
+            }
+            els.savedLibraryList.innerHTML = '';
+            books.forEach(book => {
+              const prog = getProgress(book.title);
+              const row = document.createElement('button');
+              row.type = 'button';
+              row.className = 'w-full text-left px-2.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 transition flex items-center justify-between gap-2';
+              row.innerHTML = `
+                <div class="min-w-0">
+                  <div class="text-xs font-semibold text-slate-200 truncate">${escapeHtml(book.title)}</div>
+                  <div class="text-[10px] text-slate-400">${prog ? `Ch ${prog.chapterIdx + 1}` : 'Unread'}</div>
+                </div>
+                <span class="text-[10px] text-indigo-400 font-bold shrink-0">Open</span>
+              `;
+              row.addEventListener('click', () => {
+                loadEpubArrayBuffer(book.data, book.title);
+                closeSidebar();
+              });
+              els.savedLibraryList.appendChild(row);
+            });
+          };
         } catch (err) {
+          console.warn('IndexedDB read failed:', err);
+        }
+      }
+
+      // Reading progress persistence
+      function progressKey(title) {
+        return `strider_progress_${(title || '').toLowerCase().trim()}`;
+      }
+      function getProgress(title) {
+        try {
+          const raw = localStorage.getItem(progressKey(title));
+          return raw ? JSON.parse(raw) : null;
+        } catch {
           return null;
         }
       }
-      function getWikiProxyBase() {
-        return (window.location.protocol === 'http:' || window.location.protocol === 'https:')
-          ? window.location.origin
-          : 'http://localhost:8000';
-      }
-      function setMode(newMode) {
-        state.mode = newMode;
-        const activeCls = 'px-3 py-1.5 rounded-lg text-xs font-medium transition bg-indigo-600 text-white';
-        const inactiveCls = 'px-3 py-1.5 rounded-lg text-xs font-medium transition text-slate-300 hover:text-white';
-        els.modeOriginalBtn.className = newMode === 'original' ? activeCls : inactiveCls;
-        els.modeFadedBtn.className = newMode === 'faded' ? activeCls : inactiveCls;
-        els.modeStrippedBtn.className = newMode === 'stripped' ? activeCls : inactiveCls;
-        if (state.chapters.length > 0) {
-          renderChapter();
-        }
-      }
-      async function searchWiki(customQuery) {
-        const q = (customQuery !== undefined ? customQuery : els.wikiSearchInput.value).trim();
-        if (!q) {
-          showToast('Enter a book title to search');
-          return;
-        }
-        setWikiStatus('Searching...', 'indigo');
-        els.wikiResultsBox.classList.remove('hidden');
-        els.wikiResultsBox.innerHTML = `<p class="text-[11px] text-slate-400">Searching book summaries for "${escapeXml(q)}"...</p>`;
+      function saveProgress() {
+        if (!state.bookTitle) return;
         try {
-          const url = `${getWikiProxyBase()}/api/summary/search?q=${encodeURIComponent(q)}`;
-          const res = await fetch(url);
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-          const results = Array.isArray(data.results) ? data.results : [];
-          if (results.length === 0) {
-            els.wikiResultsBox.innerHTML = `<p class="text-[11px] text-slate-400">No results found for "${escapeXml(q)}".</p>`;
-            setWikiStatus('No results', 'yellow');
-            return;
-          }
-          els.wikiResultsBox.innerHTML = results.map(r => `
-            <div class="p-2 rounded-xl bg-slate-950/80 border border-slate-800 space-y-1">
-              <div class="text-xs font-semibold text-white truncate">${escapeXml(r.title)}</div>
-              <p class="text-[10px] text-slate-400 line-clamp-2">${escapeXml(r.snippet)}</p>
-              <div class="flex gap-1.5 pt-1">
-                <button type="button" data-wiki-action="summary" data-title="${escapeXml(r.title)}" class="px-2 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-[10px] font-semibold text-white transition">Use as Summary</button>
-                <button type="button" data-wiki-action="glossary" data-title="${escapeXml(r.title)}" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-medium text-slate-200 transition">+ Glossary</button>
-              </div>
-            </div>
-          `).join('');
-          setWikiStatus(`${results.length} found`, 'green');
-        } catch (err) {
-          setWikiStatus('Error', 'red');
-          els.wikiResultsBox.innerHTML = `<p class="text-[11px] text-rose-400">Error: ${escapeXml(err.message)}</p>`;
-        }
+          localStorage.setItem(progressKey(state.bookTitle), JSON.stringify({
+            chapterIdx: state.currentChapterIdx,
+            scrollTop: els.mainReader.scrollTop
+          }));
+        } catch {}
       }
-      async function fetchSummaryFromUrl(targetUrl, targetChapterIdx = state.currentChapterIdx) {
-        const cleanUrl = (targetUrl || els.wikiBaseUrl.value || '').trim();
-        if (!cleanUrl.startsWith('http://') && !cleanUrl.startsWith('https://')) {
-          showToast('Paste a valid http(s) summary URL');
-          return;
-        }
-        setWikiStatus('Fetching URL...', 'indigo');
+
+      function escapeHtml(str) {
+        return String(str || '').replace(/[&<>"']/g, ch => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[ch]));
+      }
+
+      function normalizeChapterKey(title) {
+        const str = String(title || '').toLowerCase().trim();
+        const m = str.match(/\b(chapter|ch\.?|prologue|epilogue|interlude)\s*(\d+)?\b/);
+        if (m) return `${m[1].replace(/\./g, '')}${m[2] ? ' ' + parseInt(m[2], 10) : ''}`.replace(/^ch\b/, 'chapter');
+        return str.replace(/[^a-z0-9]+/g, ' ').trim();
+      }
+
+      async function handleEpubFile(file) {
+        if (!file) return;
         try {
-          const url = `${getWikiProxyBase()}/api/summary/fetch?url=${encodeURIComponent(cleanUrl)}`;
-          const res = await fetch(url);
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-
-          const sections = Array.isArray(data.sections) ? data.sections : [];
-          let matchedChapters = 0;
-          let addedGlossary = 0;
-
-          if (sections.length > 0 && state.chapters.length > 0) {
-            const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-            const extractChNum = (s) => {
-              const m = String(s || '').match(/\bchapter\s+(\d+)\b/i);
-              return m ? m[1] : null;
-            };
-
-            let activeChIdx = -1;
-            sections.forEach(sec => {
-              const hLower = sec.heading.toLowerCase().trim();
-              const items = Array.isArray(sec.items) ? sec.items : [];
-              if (items.length === 0) return;
-
-              // Skip Characters / Cast / POV sub-headings completely
-              if (/character|cast|\bpov\b|point of view/i.test(hLower)) {
-                return;
-              }
-              if (/plot\s+summary/i.test(hLower) && activeChIdx !== -1) {
-                state.aiSummariesByChapter.set(activeChIdx, items.slice(0, 12));
-                matchedChapters++;
-                return;
-              }
-
-              // Filter out stray character bullets like "Wei Shi Lindon (point of view)"
-              const cleanItems = items.filter(ln => {
-                if (/\((point of view|mentioned|flashback|cameo|voice)\)/i.test(ln)) return false;
-                return ln.length >= 45;
-              });
-
-              // Match section heading to an EPUB chapter
-              const secNum = extractChNum(sec.heading);
-              const secNorm = norm(sec.heading);
-              let chIdx = -1;
-
-              if (secNum) {
-                chIdx = state.chapters.findIndex(c => extractChNum(c.title) === secNum);
-              }
-              if (chIdx === -1 && /prologue/i.test(hLower)) {
-                chIdx = state.chapters.findIndex(c => /prologue/i.test(c.title));
-              }
-              if (chIdx === -1 && /epilogue/i.test(hLower)) {
-                chIdx = state.chapters.findIndex(c => /epilogue/i.test(c.title));
-              }
-              if (chIdx === -1 && secNorm.length >= 4) {
-                chIdx = state.chapters.findIndex(c => {
-                  const cNorm = norm(c.title);
-                  return cNorm === secNorm || cNorm.includes(secNorm) || secNorm.includes(cNorm);
-                });
-              }
-
-              if (chIdx !== -1) {
-                activeChIdx = chIdx;
-                if (cleanItems.length > 0) {
-                  state.aiSummariesByChapter.set(chIdx, cleanItems.slice(0, 12));
-                  matchedChapters++;
-                }
-              }
-            });
-          }
-
-          if (matchedChapters > 0) {
-            updateExportEngineIndicator();
-            renderInsightsCard();
-            setWikiStatus(`Mapped ${matchedChapters} ch`, 'green');
-            showToast(`Mapped ${matchedChapters} chapter summaries!`);
-          } else {
-            // Fallback: put flat extract into currently selected chapter
-            const paragraphs = String(data.extract || '')
-              .split(/\n+/)
-              .map(p => p.trim())
-              .filter(p => p.length > 35);
-            state.aiSummariesByChapter.set(targetChapterIdx, paragraphs.slice(0, 12));
-            updateExportEngineIndicator();
-            renderInsightsCard();
-            setWikiStatus('Summary loaded', 'green');
-            showToast(`Loaded summary from "${data.title}"`);
-          }
+          showToast(`Opening "${file.name}"...`);
+          const buffer = await file.arrayBuffer();
+          const fallbackTitle = file.name.replace(/\.epub$/i, '').trim() || 'Untitled Book';
+          await loadEpubArrayBuffer(buffer, fallbackTitle);
+          await saveBookToLibrary(state.bookTitle || fallbackTitle, buffer);
+          closeSidebar();
         } catch (err) {
-          setWikiStatus('Error', 'red');
-          showToast(`URL fetch failed: ${err.message}`, 4500);
-        }
-      }
-      function setWikiStatus(label, color = 'slate') {
-        const dotMap = {
-          green: 'bg-emerald-400',
-          yellow: 'bg-amber-400',
-          red: 'bg-rose-400',
-          indigo: 'bg-indigo-400 animate-pulse',
-          slate: 'bg-slate-500'
-        };
-        els.wikiStatusDot.innerHTML = `<span class="w-2 h-2 rounded-full ${dotMap[color] || dotMap.slate}"></span> ${escapeXml(label)}`;
-      }
-
-      function updateExportEngineIndicator() {
-        const sumCount = state.aiSummariesByChapter.size;
-        const glosCount = state.aiGlossaryByChapter.size + (state.seedGlossary.length > 0 ? 1 : 0);
-        if (sumCount > 0 || glosCount > 0) {
-          els.exportEngineBadge.textContent = `Local + Wiki (${sumCount} sum)`;
-          els.exportEngineBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-900/60 text-emerald-200 border border-emerald-700/60';
-        } else {
-          els.exportEngineBadge.textContent = 'Local Engine';
-          els.exportEngineBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700';
+          console.error('EPUB load error:', err);
+          showToast(`Failed to open EPUB: ${err.message}`, 4500);
+        } finally {
+          if (els.epubInput) els.epubInput.value = '';
         }
       }
 
-      // ============================================================
-      // GLOSSARY & INSIGHTS CARD HELPERS
-      // ============================================================
-      function normalizeGlossaryCategory(type) {
-        const t = String(type || '').toLowerCase();
-        if (t.includes('char') || t.includes('person')) return 'Character';
-        if (t.includes('group') || t.includes('clan') || t.includes('faction') || t.includes('sect')) return 'Group';
-        if (t.includes('item') || t.includes('weapon') || t.includes('artifact')) return 'Item';
-        if (t.includes('place') || t.includes('location') || t.includes('city') || t.includes('realm')) return 'Place';
-        return 'Lore';
-      }
-
-      function updateGlossaryFilterOptions() {
-        if (!els.glossaryFilterSelect) return;
-        const opts = ['<option value="all">All Chapters</option>'];
-        state.chapters.forEach((ch, idx) => {
-          opts.push(`<option value="${idx}">Ch ${idx + 1}: ${escapeXml(ch.title.slice(0, 32))}</option>`);
-        });
-        els.glossaryFilterSelect.innerHTML = opts.join('');
-        els.glossaryFilterSelect.value = state.glossaryFilter;
-      }
-
-      function getMergedGlossary(scope = 'all') {
-        const map = new Map();
-        const add = (e) => {
-          if (!e || !e.term) return;
-          const key = e.term.toLowerCase();
-          map.set(key, {
-            term: String(e.term).trim(),
-            type: normalizeGlossaryCategory(e.type),
-            desc: String(e.desc || '').trim()
-          });
-        };
-        if (scope === 'all') {
-          state.seedGlossary.forEach(add);
-          state.chapters.forEach((_, idx) => {
-            (state.aiGlossaryByChapter.get(idx) || []).forEach(add);
-          });
-        } else {
-          const idx = Number(scope);
-          (state.aiGlossaryByChapter.get(idx) || []).forEach(add);
-        }
-        return Array.from(map.values()).sort((a, b) => a.term.localeCompare(b.term));
-      }
-
-      function renderInsightsCard() {
-        const bullets = state.aiSummariesByChapter.get(state.currentChapterIdx) || [];
-        els.aiInsightsCard.classList.toggle('hidden', bullets.length === 0);
-        if (bullets.length === 0) return;
-
-        els.aiSummaryPanel.innerHTML = `<ul class="list-disc pl-4 space-y-1.5 text-xs text-slate-200 leading-relaxed">${bullets.map(b => `<li>${escapeXml(b)}</li>`).join('')}</ul>`;
-      }
-
-      // ============================================================
-      // EPUB LOADING
-      // ============================================================
-      function resolveRelativePath(baseDir, href) {
-        const cleanHref = href.split('#')[0];
-        const parts = (baseDir + cleanHref).split('/');
+      function resolvePath(baseDir, relPath) {
+        const cleanRel = (relPath || '').split('#')[0];
+        if (!baseDir) return cleanRel.replace(/^\/+/, '');
+        const parts = (baseDir + '/' + cleanRel).split('/');
         const stack = [];
         for (const p of parts) {
           if (!p || p === '.') continue;
@@ -754,1072 +621,628 @@
         return stack.join('/');
       }
 
-      async function handleEpubFile(file) {
-        if (!file) return;
-        try {
-          const zip = await JSZip.loadAsync(file);
-          state.rawZip = zip;
-
-          const containerXml = await zip.file('META-INF/container.xml').async('string');
-          const cDoc = new DOMParser().parseFromString(containerXml, 'application/xml');
-          const rootfile = cDoc.querySelector('rootfile');
-          const opfPath = rootfile ? rootfile.getAttribute('full-path') : '';
-          if (!opfPath) throw new Error('Invalid EPUB: missing OPF path');
-
-          state.opfPath = opfPath;
-          state.opfDir = opfPath.includes('/') ? opfPath.slice(0, opfPath.lastIndexOf('/') + 1) : '';
-
-          const opfXml = await zip.file(opfPath).async('string');
-          const opfDoc = new DOMParser().parseFromString(opfXml, 'application/xml');
-
-          const titleEl = opfDoc.querySelector('metadata > title, dc\\:title');
-          state.bookTitle = titleEl ? titleEl.textContent.trim() : file.name.replace(/\.epub$/i, '');
-
-          const manifest = new Map();
-          const manifestTypes = new Map();
-          let ncxPath = '';
-          let navPath = '';
-          opfDoc.querySelectorAll('manifest > item').forEach(item => {
-            const id = item.getAttribute('id');
-            const href = item.getAttribute('href');
-            const mediaType = item.getAttribute('media-type') || '';
-            const props = item.getAttribute('properties') || '';
-            manifest.set(id, href);
-            manifestTypes.set(id, mediaType);
-            if (mediaType.includes('ncx') || (href && href.toLowerCase().endsWith('.ncx'))) {
-              ncxPath = resolveRelativePath(state.opfDir, href);
-            }
-            if (props.includes('nav')) {
-              navPath = resolveRelativePath(state.opfDir, href);
-            }
-          });
-
-          // Parse Table of Contents (nav.xhtml or toc.ncx) so chapters show their real names
-          const tocMap = new Map(); // normalized path -> label
-          if (ncxPath && zip.file(ncxPath)) {
-            const ncxXml = await zip.file(ncxPath).async('string');
-            const ncxDoc = new DOMParser().parseFromString(ncxXml, 'application/xml');
-            const ncxDir = ncxPath.includes('/') ? ncxPath.slice(0, ncxPath.lastIndexOf('/') + 1) : '';
-            ncxDoc.querySelectorAll('navPoint').forEach(np => {
-              const label = (np.querySelector('navLabel > text')?.textContent || '').trim().replace(/\s+/g, ' ');
-              const src = np.querySelector('content')?.getAttribute('src') || '';
-              if (label && src) {
-                const resolved = resolveRelativePath(ncxDir, src).toLowerCase();
-                if (!tocMap.has(resolved)) tocMap.set(resolved, label);
-              }
-            });
-          } else if (navPath && zip.file(navPath)) {
-            const navHtml = await zip.file(navPath).async('string');
-            const navDoc = new DOMParser().parseFromString(navHtml, 'text/html');
-            const navDir = navPath.includes('/') ? navPath.slice(0, navPath.lastIndexOf('/') + 1) : '';
-            navDoc.querySelectorAll('nav a[href]').forEach(a => {
-              const label = (a.textContent || '').trim().replace(/\s+/g, ' ');
-              const href = a.getAttribute('href') || '';
-              if (label && href) {
-                const resolved = resolveRelativePath(navDir, href).toLowerCase();
-                if (!tocMap.has(resolved)) tocMap.set(resolved, label);
-              }
-            });
+      async function resolveChapterImages(rootEl, chapterHref) {
+        if (!state.zip || !rootEl) return;
+        const baseDir = chapterHref.includes('/') ? chapterHref.slice(0, chapterHref.lastIndexOf('/')) : '';
+        const imgs = rootEl.querySelectorAll('img[src], image[href], image[xlink\\:href]');
+        for (const el of imgs) {
+          const isSvg = el.tagName.toLowerCase() === 'image';
+          const rawSrc = isSvg
+            ? (el.getAttribute('href') || el.getAttribute('xlink:href') || '')
+            : (el.getAttribute('src') || '');
+          if (!rawSrc || rawSrc.startsWith('http') || rawSrc.startsWith('data:') || rawSrc.startsWith('blob:')) continue;
+          const resolved = resolvePath(baseDir, decodeURIComponent(rawSrc));
+          if (state.imageBlobUrls[resolved]) {
+            if (isSvg) el.setAttribute('href', state.imageBlobUrls[resolved]);
+            else el.setAttribute('src', state.imageBlobUrls[resolved]);
+            continue;
           }
-
-          const chapters = [];
-          const spineItems = Array.from(opfDoc.querySelectorAll('spine > itemref'));
-          let secNum = 1;
-
-          for (const itemref of spineItems) {
-            const idref = itemref.getAttribute('idref');
-            const href = manifest.get(idref);
-            if (!href) continue;
-            const fullPath = resolveRelativePath(state.opfDir, href);
-            if (fullPath.toLowerCase().includes('sf_glossary_appendix')) continue; // skip previously exported appendix
-            const zFile = zip.file(fullPath);
-            if (!zFile) continue;
-
-            const rawHtml = await zFile.async('string');
-            const doc = new DOMParser().parseFromString(rawHtml, 'text/html');
-            const bodyText = (doc.body?.textContent || '').trim();
-            if (bodyText.length < 40) continue; // skip cover/empty pages
-
-            // 1. Prefer the exact Table of Contents label (e.g., "Prologue", "Chapter 1")
-            let heading = tocMap.get(fullPath.toLowerCase()) || '';
-            const isGenericHeading = (txt) => /^(chapter summary|chapter glossary|book summary|book glossary|glossary|summary)$/i.test(txt.trim());
-
-            // 2. Fall back to real body headings
-            if (!heading || isGenericHeading(heading)) {
-              const headings = Array.from(doc.body.querySelectorAll('h1, h2, h3'));
-              for (const hEl of headings) {
-                const txt = (hEl.textContent || '').trim().replace(/\s+/g, ' ');
-                if (txt && !isGenericHeading(txt) && txt.toLowerCase() !== state.bookTitle.toLowerCase()) {
-                  heading = txt;
-                  break;
-                }
-              }
-            }
-            if (!heading) {
-              const tText = (doc.querySelector('title')?.textContent || '').trim();
-              if (tText && !isGenericHeading(tText) && tText.toLowerCase() !== state.bookTitle.toLowerCase()) {
-                heading = tText;
-              }
-            }
-            if (!heading || heading.toLowerCase() === state.bookTitle.toLowerCase()) {
-              heading = `Section ${secNum}`;
-            }
-
-            chapters.push({
-              id: idref,
-              title: heading.slice(0, 90),
-              href: fullPath,
-              html: doc.body.innerHTML
-            });
-            secNum++;
-          }
-
-          if (chapters.length === 0) throw new Error('No readable chapters found in EPUB.');
-
-          state.chapters = chapters;
-          const saved = loadReadingProgress(state.bookTitle);
-          const hasSaved = saved && Number.isInteger(saved.chapterIdx) && saved.chapterIdx >= 0 && saved.chapterIdx < chapters.length;
-          state.currentChapterIdx = hasSaved ? saved.chapterIdx : 0;
-          state.aiKeywordsByChapter.clear();
-          state.aiSummariesByChapter.clear();
-          state.aiGlossaryByChapter.clear();
-
-          // Populate chapter dropdown
-          els.chapterSelect.innerHTML = chapters.map((ch, idx) =>
-            `<option value="${idx}">${escapeXml(ch.title)}</option>`
-          ).join('');
-          els.chapterSelect.disabled = false;
-          els.prevChapterBtn.disabled = false;
-          els.nextChapterBtn.disabled = false;
-          els.exportFadedBtn.disabled = false;
-          els.exportStrippedBtn.disabled = false;
-          els.fetchCurrentChapterWikiBtn.disabled = false;
-          els.wikiSearchInput.value = state.bookTitle;
-
-          els.bookStatsBadge.textContent = `${chapters.length} chapters`;
-          updateGlossaryFilterOptions();
-          updateExportEngineIndicator();
-          renderChapter();
-          if (hasSaved) {
-            const mainEl = els.readerContainer.closest('main');
-            if (mainEl && saved.scrollTop > 0) {
-              requestAnimationFrame(() => { mainEl.scrollTop = saved.scrollTop; });
-            }
-            showToast(`Resumed "${state.bookTitle}" at ${chapters[state.currentChapterIdx].title}`);
-          } else {
-            showToast(`Loaded "${state.bookTitle}" (${chapters.length} chapters)`);
-          }
-        } catch (err) {
-          showToast(`Error loading EPUB: ${err.message}`, 4500);
-        }
-      }
-      function shouldKeepWord(word, aiSet, isFirstWord, isDropCap = false) {
-        const norm = normalizeToken(word);
-        if (!norm) return false;
-        if (isDropCap) return true;
-        if (NEGATIONS.has(norm)) return true;
-        // Proper nouns only (Title Case mid-sentence, NOT ALL-CAPS drop-cap fragments like "HROUGH")
-        if (!isFirstWord && /^[A-Z][a-z]{2,}/.test(word) && !/^[A-Z]{2,}$/.test(word)) return true;
-        // If AI keywords exist for this paragraph, use them strictly
-        if (aiSet && aiSet.size > 0) {
-          return aiSet.has(norm);
-        }
-        // Heuristic fallback
-        if (STOPWORDS.has(norm)) return false;
-        if (norm.length >= 5) return true;
-        return false;
-      }
-
-      function processChapterHtml(html, chapterIdx, mode) {
-        if (mode === 'original') return html;
-        const doc = new DOMParser().parseFromString(html, 'text/html');
-        const blocks = Array.from(doc.body.querySelectorAll('h1, h2, h3, h4, p, li, blockquote'));
-
-        blocks.forEach(block => {
-          const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, null);
-          const textNodes = [];
-          let n;
-          while ((n = walker.nextNode())) {
-            if (n.nodeValue && n.nodeValue.trim()) textNodes.push(n);
-          }
-
-          let wordIndex = 0;
-          textNodes.forEach((tNode, tIdx) => {
-            const parts = tNode.nodeValue.split(/(\s+)/);
-            const frag = doc.createDocumentFragment();
-            // Detect single-letter drop-cap span (e.g. <span>T</span>HROUGH) so the first letter stays highlighted
-            const nextNodeText = (textNodes[tIdx + 1]?.nodeValue || '').trimStart();
-            const isSplitDropCapNode = wordIndex === 0 && /^[A-Z]$/.test(tNode.nodeValue.trim()) && /^[a-zA-Z]/.test(nextNodeText);
-            parts.forEach(part => {
-              if (!part) return;
-              if (/^\s+$/.test(part)) {
-                if (mode !== 'stripped') frag.appendChild(doc.createTextNode(part));
-                return;
-              }
-              const isDropCap = isSplitDropCapNode || (wordIndex === 0 && /^[A-Z]$/.test(part) && /^[a-zA-Z]/.test(nextNodeText));
-              const keep = shouldKeepWord(part, null, wordIndex === 0, isDropCap);
-              wordIndex++;
-              const span = doc.createElement('span');
-              if (keep) {
-                span.className = 'sf-key';
-                span.textContent = part;
-                frag.appendChild(span);
-                if (mode === 'stripped') frag.appendChild(doc.createTextNode(' '));
-              } else {
-                if (mode === 'stripped') {
-                  // Omit non-key words in telegraphic mode
-                } else {
-                  span.className = 'sf-fade';
-                  span.textContent = part;
-                  frag.appendChild(span);
-                }
-              }
-            });
-            tNode.parentNode.replaceChild(frag, tNode);
-          });
-        });
-
-        return doc.body.innerHTML;
-      }
-
-      // ============================================================
-      // RENDERING
-      // ============================================================
-      const BEELINE_PALETTES = {
-        classic: {
-          dark: { a: [96, 165, 250], b: [251, 113, 133], n: [226, 232, 240] }, // Blue / Rose / Slate-200
-          light: { a: [29, 78, 216], b: [185, 28, 28], n: [15, 23, 42] }     // Blue-700 / Red-700 / Slate-900
-        },
-        cool: {
-          dark: { a: [96, 165, 250], b: [192, 132, 252], n: [226, 232, 240] }, // Blue / Purple / Slate-200
-          light: { a: [29, 78, 216], b: [126, 34, 206], n: [15, 23, 42] }      // Blue-700 / Purple-700 / Slate-900
-        },
-        calm: {
-          dark: { a: [45, 212, 191], b: [251, 191, 36], n: [226, 232, 240] }, // Teal / Amber / Slate-200
-          light: { a: [15, 118, 110], b: [180, 83, 9], n: [15, 23, 42] }      // Teal-700 / Amber-700 / Slate-900
-        },
-        contrast: {
-          dark: { a: [34, 211, 238], b: [250, 204, 21], n: [255, 255, 255] }, // Cyan / Yellow / White
-          light: { a: [3, 105, 161], b: [161, 98, 7], n: [0, 0, 0] }          // Sky-700 / Yellow-700 / Black
-        }
-      };
-
-      function getActiveBeelineColors() {
-        const pal = BEELINE_PALETTES[state.beelinePalette] || BEELINE_PALETTES.classic;
-        return state.nightMode ? pal.dark : pal.light;
-      }
-
-      function applyBeelineGradients() {
-        if (!state.beelineEnabled || state.chapters.length === 0) return;
-
-        const { a: pBlue, b: pRed, n: pNeutral } = getActiveBeelineColors();
-
-        const lerpRgb = (a, b, t) => {
-          const r = Math.round(a[0] + (b[0] - a[0]) * t);
-          const g = Math.round(a[1] + (b[1] - a[1]) * t);
-          const bl = Math.round(a[2] + (b[2] - a[2]) * t);
-          return `rgb(${r}, ${g}, ${bl})`;
-        };
-
-        const blocks = els.readerContent.querySelectorAll('p, li, blockquote, h1, h2, h3, h4');
-        blocks.forEach(block => {
-          // Ensure every word is wrapped in a span (even in Original mode)
-          if (state.mode === 'original') {
-            const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, null);
-            const textNodes = [];
-            let n;
-            while ((n = walker.nextNode())) {
-              if (n.nodeValue && n.nodeValue.trim()) textNodes.push(n);
-            }
-            textNodes.forEach(tNode => {
-              const parts = tNode.nodeValue.split(/(\s+)/);
-              const frag = document.createDocumentFragment();
-              parts.forEach(part => {
-                if (!part) return;
-                if (/^\s+$/.test(part)) {
-                  frag.appendChild(document.createTextNode(part));
-                } else {
-                  const span = document.createElement('span');
-                  span.className = 'sf-bl-orig';
-                  span.textContent = part;
-                  frag.appendChild(span);
-                }
-              });
-              tNode.parentNode.replaceChild(frag, tNode);
-            });
-          }
-
-          const spans = Array.from(block.querySelectorAll('span.sf-key, span.sf-fade, span.sf-bl-orig'));
-          if (spans.length === 0) return;
-
-          // Group spans into visual lines using their rendered Y position
-          const lines = [];
-          let currentLine = [];
-          let currentTop = null;
-          spans.forEach(sp => {
-            const rect = sp.getBoundingClientRect();
-            if (rect.width === 0 && rect.height === 0) return;
-            if (currentTop === null || Math.abs(rect.top - currentTop) <= 8) {
-              currentLine.push(sp);
-              if (currentTop === null) currentTop = rect.top;
-            } else {
-              if (currentLine.length > 0) lines.push(currentLine);
-              currentLine = [sp];
-              currentTop = rect.top;
-            }
-          });
-          if (currentLine.length > 0) lines.push(currentLine);
-
-          lines.forEach((lineSpans, lineIdx) => {
-            let startColor, endColor;
-            if (lineIdx % 4 === 0) { startColor = pBlue; endColor = pNeutral; }
-            else if (lineIdx % 4 === 1) { startColor = pNeutral; endColor = pRed; }
-            else if (lineIdx % 4 === 2) { startColor = pRed; endColor = pNeutral; }
-            else { startColor = pNeutral; endColor = pBlue; }
-
-            const count = lineSpans.length;
-            lineSpans.forEach((sp, i) => {
-              const t = count <= 1 ? 0 : i / (count - 1);
-              sp.classList.add('sf-beeline-word');
-              sp.style.setProperty('--bl-color', lerpRgb(startColor, endColor, t));
-            });
-          });
-        });
-      }
-
-      function renderChapter() {
-        if (state.chapters.length === 0) return;
-        const ch = state.chapters[state.currentChapterIdx];
-        els.chapterSelect.value = String(state.currentChapterIdx);
-        els.prevChapterBtn.disabled = state.currentChapterIdx === 0;
-        els.nextChapterBtn.disabled = state.currentChapterIdx === state.chapters.length - 1;
-
-        els.chapterHeader.classList.remove('hidden');
-        els.chapterTitleHeading.textContent = ch.title;
-
-        const words = stripHtmlToText(ch.html).split(/\s+/).filter(Boolean).length;
-        els.chapterMetaText.innerHTML = `${words.toLocaleString()} words • <span class="text-slate-300">Local Engine</span>`;
-
-        els.readerContent.innerHTML = processChapterHtml(ch.html, state.currentChapterIdx, state.mode);
-        hydrateChapterImages(ch.href);
-        if (state.beelineEnabled) {
-          requestAnimationFrame(applyBeelineGradients);
-        }
-        renderInsightsCard();
-        saveReadingProgress();
-      }
-
-      async function hydrateChapterImages(chapterHref) {
-        if (!state.rawZip) return;
-        const chDir = chapterHref.includes('/') ? chapterHref.slice(0, chapterHref.lastIndexOf('/') + 1) : '';
-        const imgs = els.readerContent.querySelectorAll('img');
-        for (const img of imgs) {
-          const rawSrc = img.getAttribute('src') || '';
-          if (!rawSrc || rawSrc.startsWith('data:') || rawSrc.startsWith('blob:') || /^https?:\/\//i.test(rawSrc)) continue;
-          const resolved = resolveRelativePath(chDir, rawSrc);
-          const zFile = state.rawZip.file(resolved) || state.rawZip.file(rawSrc.replace(/^\.?\//, ''));
-          if (zFile) {
-            try {
-              const blob = await zFile.async('blob');
-              img.src = URL.createObjectURL(blob);
-              img.classList.add('max-w-full', 'h-auto', 'mx-auto', 'my-4', 'rounded-lg');
-            } catch (e) {
-              img.style.display = 'none';
-            }
-          } else {
-            img.style.display = 'none';
-          }
-        }
-      }
-
-      async function fetchWikiPageAsSummary(title, targetChapterIdx = state.currentChapterIdx) {
-        setWikiStatus('Fetching...', 'indigo');
-        try {
-          const url = `${getWikiProxyBase()}/api/wiki/page?base=${encodeURIComponent('https://en.wikipedia.org')}&title=${encodeURIComponent(title)}`;
-          const res = await fetch(url);
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-          const paragraphs = String(data.extract || '')
-            .split(/\n+/)
-            .map(p => p.trim())
-            .filter(p => p.length > 25);
-          const bullets = paragraphs.slice(0, 8);
-          state.aiSummariesByChapter.set(targetChapterIdx, bullets.length ? bullets : [data.extract.slice(0, 500)]);
-          updateExportEngineIndicator();
-          renderInsightsCard();
-          setWikiStatus('Summary loaded', 'green');
-          showToast(`Loaded summary from "${data.title}"`);
-        } catch (err) {
-          setWikiStatus('Error', 'red');
-          showToast(`Fetch failed: ${err.message}`, 4000);
-        }
-      }
-
-      async function fetchWikiPageAsGlossary(title, targetChapterIdx = state.currentChapterIdx) {
-        setWikiStatus('Adding...', 'indigo');
-        try {
-          const url = `${getWikiProxyBase()}/api/wiki/page?base=${encodeURIComponent('https://en.wikipedia.org')}&title=${encodeURIComponent(title)}`;
-          const res = await fetch(url);
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-          const firstPara = String(data.extract || '').split(/\n+/).map(p => p.trim()).find(p => p.length > 20) || data.extract.slice(0, 260);
-          const desc = firstPara.length > 280 ? firstPara.slice(0, 277) + '...' : firstPara;
-          const existing = state.aiGlossaryByChapter.get(targetChapterIdx) || [];
-          existing.push({ term: data.title, type: 'Lore', desc });
-          state.aiGlossaryByChapter.set(targetChapterIdx, existing);
-          updateExportEngineIndicator();
-          renderInsightsCard();
-          setWikiStatus('Added to glossary', 'green');
-          showToast(`Added "${data.title}" to glossary`);
-        } catch (err) {
-          setWikiStatus('Error', 'red');
-          showToast(`Fetch failed: ${err.message}`, 4000);
-        }
-      }
-
-      // ============================================================
-      // OLLAMA API HELPERS
-      // ============================================================
-      async function testOllamaConnection() {
-        const base = els.ollamaUrl.value.trim().replace(/\/+$/, '');
-        const model = els.ollamaModel.value.trim() || 'qwen2.5:32b';
-        setAiStatus('Testing...', 'yellow');
-        try {
-          const res = await fetch(`${base}/api/tags`);
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          const data = await res.json();
-          const models = (data.models || []).map(m => m.name || '');
-          const found = models.some(n => n === model || n.startsWith(model + ':'));
-          if (found) {
-            setAiStatus(`Ready (${model})`, 'green');
-            showToast(`Ollama connected (${model})`);
-          } else {
-            setAiStatus(`Model missing`, 'yellow');
-            showToast(`Connected, run: ollama pull ${model}`, 4500);
-          }
-        } catch (err) {
-          setAiStatus('Unreachable', 'red');
-          showToast(`Cannot reach Ollama: ${err.message}`, 4500);
-        }
-      }
-
-      async function ollamaGenerateJson(prompt, signal, temperature = 0.1) {
-        const base = els.ollamaUrl.value.trim().replace(/\/+$/, '');
-        const model = els.ollamaModel.value.trim() || 'qwen2.5:32b';
-        const res = await fetch(`${base}/api/generate`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal,
-          body: JSON.stringify({
-            model,
-            prompt,
-            format: 'json',
-            stream: false,
-            options: {
-              temperature,
-              num_ctx: OLLAMA_NUM_CTX
-            }
-          })
-        });
-        if (!res.ok) throw new Error(`Ollama HTTP ${res.status}`);
-        const data = await res.json();
-        return safeParseJson(data.response || '{}', {});
-      }
-
-      async function runAiForChapter(chapterIdx, signal, prefix = '') {
-        const ch = state.chapters[chapterIdx];
-        if (!ch) return;
-        const doc = new DOMParser().parseFromString(ch.html, 'text/html');
-        const blocks = Array.from(doc.body.querySelectorAll('h1, h2, h3, h4, p, li, blockquote'));
-        const perParagraphSets = new Array(blocks.length).fill(null);
-
-        const queue = [];
-        for (let i = 0; i < blocks.length; i++) {
-          const text = (blocks[i].textContent || '').trim();
-          const wc = text ? text.split(/\s+/).filter(Boolean).length : 0;
-          if (text.length >= 15 && wc >= 6) {
-            queue.push({ idx: i, text });
-          }
-        }
-
-        for (let start = 0; start < queue.length; start += AI_BATCH_SIZE) {
-          if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
-          const batch = queue.slice(start, start + AI_BATCH_SIZE);
-          const done = Math.min(start + AI_BATCH_SIZE, queue.length);
-          const pct = Math.round((done / Math.max(1, queue.length)) * 100);
-          setAiProgress(true, `${prefix}Tags ${done}/${queue.length}`, pct);
-
-          const numbered = batch.map((item, localIdx) => `[${localIdx}]: ${item.text}`).join('\n');
-          const prompt = `You are a precision speed-reading highlighter. For each numbered paragraph below, select the essential words so a reader can scan ONLY the highlighted words and still follow every action, subject, description, and emotional beat naturally.
-- TARGET DENSITY: Keep roughly 45% to 60% of the words in each paragraph. Do NOT over-trim.
-- KEEP: all character/place/item names, concrete nouns, strong verbs, meaningful adjectives/adverbs, numbers, and negations (not, never, no, don't, none).
-- DROP: articles (a, an, the), weak prepositions, filler pronouns when obvious, and redundant linking words.
-- IMPORTANT: Return each kept word as its OWN SINGLE-WORD string (never multi-word phrases), copied EXACTLY as spelled in the paragraph.
-Return ONLY valid JSON mapping each index string ("0", "1", ...) to an array of single kept words.
-
-${numbered}`;
-
+          const zipFile = state.zip.file(resolved);
+          if (!zipFile) continue;
           try {
-            const parsed = await ollamaGenerateJson(prompt, signal, 0.05);
-            batch.forEach((item, localIdx) => {
-              const arr = parsed[String(localIdx)];
-              if (Array.isArray(arr)) {
-                const s = new Set();
-                arr.forEach(w => {
-                  // Split any multi-word phrases the model returns so every word lights up
-                  String(w || '').split(/\s+/).forEach(part => {
-                    const norm = normalizeToken(part);
-                    if (norm) s.add(norm);
-                  });
-                });
-                if (s.size > 0) perParagraphSets[item.idx] = s;
-              }
+            const blob = await zipFile.async('blob');
+            const url = URL.createObjectURL(blob);
+            state.imageBlobUrls[resolved] = url;
+            if (isSvg) {
+              el.setAttribute('href', url);
+              el.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', url);
+            } else {
+              el.setAttribute('src', url);
+              el.style.maxWidth = '100%';
+              el.style.height = 'auto';
+            }
+          } catch {}
+        }
+      }
+
+      async function loadEpubArrayBuffer(arrayBuffer, fallbackTitle = 'Untitled Book') {
+        Object.values(state.imageBlobUrls).forEach(u => {
+          try { URL.revokeObjectURL(u); } catch {}
+        });
+        state.imageBlobUrls = {};
+        const zip = await JSZip.loadAsync(arrayBuffer);
+        state.zip = zip;
+
+        // Locate OPF path from META-INF/container.xml
+        const containerFile = zip.file('META-INF/container.xml');
+        if (!containerFile) throw new Error('Invalid EPUB: missing container.xml');
+        const containerXml = await containerFile.async('text');
+        const containerDoc = new DOMParser().parseFromString(containerXml, 'application/xml');
+        const rootfileEl = containerDoc.querySelector('rootfile');
+        const opfPath = rootfileEl ? rootfileEl.getAttribute('full-path') : '';
+        state.opfPath = opfPath;
+        state.opfDir = opfPath.includes('/') ? opfPath.slice(0, opfPath.lastIndexOf('/')) : '';
+
+        const opfFile = zip.file(opfPath);
+        if (!opfFile) throw new Error('Invalid EPUB: missing OPF package file');
+        const opfXml = await opfFile.async('text');
+        const opfDoc = new DOMParser().parseFromString(opfXml, 'application/xml');
+
+        const titleEl = opfDoc.querySelector('title, dc\\:title');
+        state.bookTitle = (titleEl && titleEl.textContent.trim()) || fallbackTitle;
+
+        // Build manifest map
+        const manifest = {};
+        opfDoc.querySelectorAll('manifest > item').forEach(item => {
+          manifest[item.getAttribute('id')] = {
+            href: item.getAttribute('href'),
+            mediaType: item.getAttribute('media-type'),
+            properties: item.getAttribute('properties') || ''
+          };
+        });
+
+        // Read TOC titles (nav.xhtml first, then toc.ncx)
+        const tocTitles = {};
+        const navItem = Object.values(manifest).find(it => it.properties.includes('nav'));
+        if (navItem) {
+          const navPath = resolvePath(state.opfDir, navItem.href);
+          const navFile = zip.file(navPath);
+          if (navFile) {
+            const navDoc = new DOMParser().parseFromString(await navFile.async('text'), 'text/html');
+            const navDir = navPath.includes('/') ? navPath.slice(0, navPath.lastIndexOf('/')) : '';
+            navDoc.querySelectorAll('nav a[href]').forEach(a => {
+              const target = resolvePath(navDir, a.getAttribute('href'));
+              const label = a.textContent.replace(/\s+/g, ' ').trim();
+              if (target && label && !tocTitles[target]) tocTitles[target] = label;
             });
-          } catch (err) {
-            if (err.name === 'AbortError') throw err;
-            // Skip failed batch so whole-book run never dies
-            console.warn('Skipped batch due to error:', err);
+          }
+        }
+        if (!Object.keys(tocTitles).length) {
+          const ncxItem = Object.values(manifest).find(it => it.mediaType === 'application/x-dtbncx+xml' || (it.href || '').endsWith('.ncx'));
+          if (ncxItem) {
+            const ncxPath = resolvePath(state.opfDir, ncxItem.href);
+            const ncxFile = zip.file(ncxPath);
+            if (ncxFile) {
+              const ncxDoc = new DOMParser().parseFromString(await ncxFile.async('text'), 'application/xml');
+              const ncxDir = ncxPath.includes('/') ? ncxPath.slice(0, ncxPath.lastIndexOf('/')) : '';
+              ncxDoc.querySelectorAll('navPoint').forEach(np => {
+                const labelEl = np.querySelector('navLabel > text');
+                const srcEl = np.querySelector('content');
+                if (labelEl && srcEl) {
+                  const target = resolvePath(ncxDir, srcEl.getAttribute('src'));
+                  const label = labelEl.textContent.replace(/\s+/g, ' ').trim();
+                  if (target && label && !tocTitles[target]) tocTitles[target] = label;
+                }
+              });
+            }
           }
         }
 
-        state.aiKeywordsByChapter.set(chapterIdx, perParagraphSets);
-        updateExportEngineIndicator();
-        if (chapterIdx === state.currentChapterIdx) renderChapter();
-      }
+        // Read spine chapters
+        const chapters = [];
+        const spineRefs = Array.from(opfDoc.querySelectorAll('spine > itemref'));
+        for (let i = 0; i < spineRefs.length; i++) {
+          const idref = spineRefs[i].getAttribute('idref');
+          const item = manifest[idref];
+          if (!item || !item.href) continue;
+          const fullPath = resolvePath(state.opfDir, item.href);
+          const f = zip.file(fullPath);
+          if (!f) continue;
+          const rawHtml = await f.async('text');
+          const doc = new DOMParser().parseFromString(rawHtml, 'text/html');
+          const bodyHtml = doc.body ? doc.body.innerHTML : rawHtml;
+          const plain = (doc.body ? doc.body.textContent : '').replace(/\s+/g, ' ').trim();
+          const words = plain ? plain.split(' ').length : 0;
 
-      async function summarizeChapterWithAi(chapterIdx, signal, prefix = '') {
-        const ch = state.chapters[chapterIdx];
-        if (!ch) return;
-        const fullText = stripHtmlToText(ch.html);
-        const CHUNK_SIZE = 9000;
-        const chunks = [];
-        for (let i = 0; i < fullText.length; i += CHUNK_SIZE) {
-          chunks.push(fullText.slice(i, i + CHUNK_SIZE));
+          let chTitle = tocTitles[fullPath] || '';
+          if (!chTitle) {
+            const h = doc.querySelector('h1, h2, h3');
+            if (h && h.textContent.trim().length <= 80) chTitle = h.textContent.replace(/\s+/g, ' ').trim();
+          }
+          if (!chTitle) chTitle = `Section ${i + 1}`;
+          chapters.push({ title: chTitle, href: fullPath, html: bodyHtml, wordCount: words });
         }
 
-        const groundingRule = 'STRICT ACCURACY RULES: Report ONLY concrete events, decisions, revelations, and outcomes explicitly written in the text. Use exact character names. Do NOT invent, speculate, or generalize.';
+        state.chapters = chapters;
+        els.bookTitleHeader.textContent = state.bookTitle;
+        els.exportEpubBtn.disabled = !chapters.length;
+        els.chapterSelect.disabled = !chapters.length;
+        els.chapterSelect.innerHTML = chapters.map((c, idx) =>
+          `<option value="${idx}">${escapeHtml(c.title)}</option>`
+        ).join('');
 
-        if (chunks.length <= 1) {
-          setAiProgress(true, `${prefix}Summarizing...`, 50);
-          const prompt = `Summarize this chapter accurately in 3 to 5 concise, chronological bullet points covering the beginning, middle, and end.
-${groundingRule}
-Return ONLY valid JSON: {"bullets": ["...", "..."]}
-
-Chapter:
-${fullText}`;
-          const parsed = await ollamaGenerateJson(prompt, signal, 0);
-          const bullets = Array.isArray(parsed.bullets) ? parsed.bullets.filter(Boolean) : [];
-          state.aiSummariesByChapter.set(chapterIdx, bullets);
+        // Restore saved progress
+        const saved = getProgress(state.bookTitle);
+        const startIdx = (saved && saved.chapterIdx >= 0 && saved.chapterIdx < chapters.length) ? saved.chapterIdx : 0;
+        renderChapter(startIdx, saved ? saved.scrollTop : 0);
+        if (saved && saved.chapterIdx > 0) {
+          showToast(`Resumed at ${chapters[startIdx].title}`);
         } else {
-          const partNotes = [];
-          for (let c = 0; c < chunks.length; c++) {
-            if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
-            setAiProgress(true, `${prefix}Summary part ${c + 1}/${chunks.length}`, Math.round(((c + 1) / chunks.length) * 80));
-            const p = `List the 3 most important factual events that happen in this excerpt, in order, using exact character names.
-${groundingRule}
-Return ONLY valid JSON: {"bullets": ["..."]}
+          showToast(`Loaded "${state.bookTitle}" (${chapters.length} chapters)`);
+        }
+      }
 
-Excerpt:
-${chunks[c]}`;
-            const parsed = await ollamaGenerateJson(p, signal, 0);
-            if (Array.isArray(parsed.bullets)) partNotes.push(...parsed.bullets.filter(Boolean));
+      function transformHtmlForMode(html, mode) {
+        const container = document.createElement('div');
+        container.innerHTML = html;
+        if (mode === 'original') return container;
+
+        const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, null);
+        const textNodes = [];
+        let node;
+        while ((node = walker.nextNode())) {
+          if (node.parentElement && ['SCRIPT', 'STYLE'].includes(node.parentElement.tagName)) continue;
+          if (node.nodeValue && node.nodeValue.trim()) textNodes.push(node);
+        }
+
+        textNodes.forEach(tn => {
+          const frag = document.createDocumentFragment();
+          const tokens = tn.nodeValue.split(/(\s+)/);
+          tokens.forEach(tok => {
+            if (!tok || /^\s+$/.test(tok)) {
+              frag.appendChild(document.createTextNode(tok));
+              return;
+            }
+            const clean = tok.toLowerCase().replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, '');
+            const isStop = STOPWORDS.has(clean);
+            const span = document.createElement('span');
+            span.textContent = tok;
+            if (isStop) {
+              span.className = mode === 'telegraphic' ? 'sf-hide' : 'sf-fade';
+            } else {
+              span.className = 'sf-core';
+            }
+            frag.appendChild(span);
+          });
+          tn.parentNode.replaceChild(frag, tn);
+        });
+        return container;
+      }
+
+      function hexToRgb(hex) {
+        const clean = String(hex || '').replace('#', '');
+        const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean;
+        const num = parseInt(full, 16);
+        if (Number.isNaN(num)) return [190, 220, 255];
+        return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+      }
+
+      function applyBeelineGradients(rootEl, forceImportant = false) {
+        const colorA = hexToRgb(state.beelineColorA);
+        const colorB = hexToRgb(state.beelineColorB);
+        const blocks = rootEl.querySelectorAll('p, li, h1, h2, h3, blockquote');
+        blocks.forEach((block, bIdx) => {
+          const text = block.textContent || '';
+          if (!text.trim()) return;
+          const t = blocks.length > 1 ? (bIdx % 4) / 3 : 0;
+          const r = Math.round(colorA[0] + (colorB[0] - colorA[0]) * t);
+          const g = Math.round(colorA[1] + (colorB[1] - colorA[1]) * t);
+          const b = Math.round(colorA[2] + (colorB[2] - colorA[2]) * t);
+          const css = `rgb(${r},${g},${b})${forceImportant ? ' !important' : ''}`;
+          block.style.cssText += `; color: ${css};`;
+        });
+      }
+
+      function renderSummaryCard(chapter) {
+        const key = normalizeChapterKey(chapter.title);
+        const items = state.summariesByKey[key];
+        if (!items || !items.length) {
+          els.aiInsightsCard.classList.add('hidden');
+          return;
+        }
+        els.aiInsightsCard.classList.remove('hidden');
+        els.aiInsightsBody.innerHTML = `<ul class="list-disc pl-5 space-y-2">${items.map(it =>
+          `<li>${escapeHtml(it)}</li>`
+        ).join('')}</ul>`;
+        els.aiInsightsBody.classList.toggle('hidden', state.insightsHidden);
+        els.toggleInsightsBtn.textContent = state.insightsHidden ? 'Show' : 'Hide';
+      }
+
+      function renderChapter(idx, restoreScrollTop = 0) {
+        if (!state.chapters.length) return;
+        idx = Math.max(0, Math.min(state.chapters.length - 1, idx));
+        state.currentChapterIdx = idx;
+        const ch = state.chapters[idx];
+
+        els.chapterSelect.value = String(idx);
+        els.chapterMetaHeader.textContent = `${ch.title} • ${ch.wordCount.toLocaleString()} words`;
+        els.prevChapterBtn.disabled = idx === 0;
+        els.nextChapterBtn.disabled = idx === state.chapters.length - 1;
+        els.bottomPrevBtn.disabled = idx === 0;
+        els.bottomNextBtn.disabled = idx === state.chapters.length - 1;
+        els.bottomChapterNav.classList.remove('hidden');
+        els.progressHudBtn.classList.remove('hidden');
+
+        renderSummaryCard(ch);
+
+        const content = transformHtmlForMode(ch.html, state.mode);
+        els.readerContent.innerHTML = `<h2 class="text-2xl font-bold text-white mb-6 pb-2 border-b border-slate-800">${escapeHtml(ch.title)}</h2>`;
+        els.readerContent.appendChild(content);
+        if (state.beeline) applyBeelineGradients(els.readerContent, false);
+        resolveChapterImages(els.readerContent, ch.href);
+
+        requestAnimationFrame(() => {
+          els.mainReader.scrollTop = restoreScrollTop || 0;
+          updateProgressHud();
+          saveProgress();
+        });
+      }
+
+      function updateProgressHud() {
+        if (!state.chapters.length) return;
+        const maxScroll = Math.max(1, els.mainReader.scrollHeight - els.mainReader.clientHeight);
+        const chFrac = Math.min(1, Math.max(0, els.mainReader.scrollTop / maxScroll));
+        const chPct = Math.round(chFrac * 100);
+        const bookFrac = (state.currentChapterIdx + chFrac) / state.chapters.length;
+        const bookPct = Math.round(bookFrac * 100);
+
+        if (state.progressScope === 'book') {
+          els.progressHudBtn.textContent = `Book ${bookPct}% (${state.currentChapterIdx + 1}/${state.chapters.length})`;
+        } else {
+          els.progressHudBtn.textContent = `Ch ${chPct}%`;
+        }
+      }
+
+      // Summary Parsing (cleanly ignores Characters lists)
+      function ingestSummarySections(sections) {
+        const mapped = {};
+        let count = 0;
+        (sections || []).forEach(sec => {
+          const heading = String(sec.heading || '').trim();
+          const low = heading.toLowerCase();
+          if (low === 'characters' || low === 'cast' || low === 'pov') return;
+          const key = normalizeChapterKey(heading);
+          const cleanItems = (sec.items || []).filter(line => {
+            const l = String(line || '').trim();
+            if (l.length < 30) return false;
+            if (/\(point of view\)|\(mentioned\)/i.test(l)) return false;
+            return true;
+          });
+          if (cleanItems.length) {
+            mapped[key] = cleanItems;
+            count++;
           }
-          const summaryText = partNotes.join('\n- ');
-          setAiProgress(true, `${prefix}Merging summary...`, 95);
-          const mergePrompt = `Combine these chronological chapter notes into 3 to 5 concise, accurate bullet points covering the entire chapter. Do NOT add any facts not present in the notes.
-Return ONLY valid JSON: {"bullets": ["...", "..."]}
-
-Notes:
-- ${summaryText}`;
-          const merged = await ollamaGenerateJson(mergePrompt, signal, 0);
-          state.aiSummariesByChapter.set(chapterIdx, Array.isArray(merged.bullets) && merged.bullets.length ? merged.bullets : partNotes.slice(0, 5));
-        }
-
-        if (chapterIdx === state.currentChapterIdx) renderInsightsCard();
-      }
-
-      async function generateGlossaryForChapter(chapterIdx, signal, prefix = '') {
-        const ch = state.chapters[chapterIdx];
-        if (!ch) return;
-        const fullText = stripHtmlToText(ch.html).slice(0, 22000);
-        setAiProgress(true, `${prefix}Extracting lore...`, 60);
-
-        // Progressive spoiler-free context: prior chapters (0..chapterIdx-1) + series context
-        const priorMap = new Map();
-        state.seedGlossary.forEach(e => priorMap.set(e.term.toLowerCase(), `${e.term} (${e.type}): ${e.desc}`));
-        for (let i = 0; i < chapterIdx; i++) {
-          (state.aiGlossaryByChapter.get(i) || []).forEach(e => {
-            priorMap.set(e.term.toLowerCase(), `${e.term} (${e.type}): ${e.desc}`);
-          });
-        }
-        const priorContext = Array.from(priorMap.values()).slice(0, 60).join('\n');
-        const userSeriesNote = els.seriesContextInput.value.trim();
-
-        const prompt = `Extract notable entities that appear or are meaningfully referenced in this chapter into these exact 5 categories: Character, Group, Lore, Item, Place.
-SPOILER-FREE ACCURACY RULES:
-1. Rely ONLY on the Series Background, Known Earlier Chapters, and THIS chapter's text.
-2. NEVER assume someone is the leader/head of a clan or faction just because they give orders—state only their confirmed role (e.g., steward, representative, Monarch) or describe their action neutrally.
-3. Keep each description to 1 crisp, factual sentence.
-4. If an entity is already known and nothing new is revealed, keep its description accurate to what is confirmed so far.
-Return ONLY valid JSON: {"entries": [{"term": "...", "type": "Character|Group|Lore|Item|Place", "desc": "..."}]}.
-
-${userSeriesNote ? `Series Background:\n${userSeriesNote}\n\n` : ''}${priorContext ? `Known from Earlier Chapters:\n${priorContext}\n\n` : ''}Chapter Text:\n${fullText}`;
-
-        const parsed = await ollamaGenerateJson(prompt, signal, 0);
-        const entries = Array.isArray(parsed.entries)
-          ? parsed.entries.map(e => ({
-              term: String(e.term || '').trim(),
-              type: normalizeGlossaryCategory(e.type),
-              desc: String(e.desc || '').trim()
-            })).filter(e => e.term && e.desc)
-          : [];
-
-        state.aiGlossaryByChapter.set(chapterIdx, entries);
-        if (chapterIdx === state.currentChapterIdx) renderInsightsCard();
-      }
-
-      // ============================================================
-      // EPUB EXPORT (WITH SUMMARIES, CHAPTER GLOSSARY & APPENDIX)
-      // ============================================================
-      function buildGlossaryAppendixXhtml() {
-        const allEntries = getMergedGlossary('all');
-
-        // Build Book Summary section from all generated chapter summaries
-        let summarySections = '';
-        state.chapters.forEach((ch, idx) => {
-          const bullets = state.aiSummariesByChapter.get(idx) || [];
-          if (bullets.length === 0) return;
-          summarySections += `  <h3>${escapeXml(ch.title)}</h3>\n  <ul>\n`;
-          bullets.forEach(b => {
-            summarySections += `    <li>${escapeXml(b)}</li>\n`;
-          });
-          summarySections += `  </ul>\n`;
         });
-
-        let glossarySections = '';
-        GLOSSARY_CATEGORIES.forEach(cat => {
-          const items = allEntries.filter(e => e.type === cat);
-          if (items.length === 0) return;
-          glossarySections += `  <h3>${escapeXml(cat)}s</h3>\n  <ul>\n`;
-          items.forEach(item => {
-            glossarySections += `    <li><strong>${escapeXml(item.term)}</strong>: ${escapeXml(item.desc)}</li>\n`;
-          });
-          glossarySections += `  </ul>\n`;
-        });
-
-        if (!summarySections && !glossarySections) return null;
-
-        let body = '';
-        if (summarySections) {
-          body += `  <h2>Book Summary</h2>\n${summarySections}\n`;
-        }
-        if (glossarySections) {
-          body += `  <h2>Book Glossary &amp; Lore</h2>\n${glossarySections}\n`;
-        }
-
-        return `<?xml version="1.0" encoding="utf-8"?>
-<!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml">
-<head><title>Book Summary &amp; Glossary</title></head>
-<body>
-  <h1>Book Summary &amp; Glossary</h1>
-${body}</body>
-</html>`;
+        state.summariesByKey = { ...state.summariesByKey, ...mapped };
+        if (state.chapters.length) renderSummaryCard(state.chapters[state.currentChapterIdx]);
+        showToast(`Loaded summaries for ${count} chapters`);
       }
 
-      async function exportEpub(mode) {
-        if (!state.rawZip || state.chapters.length === 0) return;
+      async function fetchSummaryFromUrl() {
+        const target = els.summaryUrlInput.value.trim();
+        if (!target) return showToast('Enter a summary URL first');
+        const proxyBase = els.summaryProxyInput.value.trim().replace(/\/+$/, '');
+        const endpoint = proxyBase
+          ? `${proxyBase}/api/summary/fetch?url=${encodeURIComponent(target)}`
+          : `/api/summary/fetch?url=${encodeURIComponent(target)}`;
         try {
-          const outZip = await JSZip.loadAsync(await state.rawZip.generateAsync({ type: 'arraybuffer' }));
+          const resp = await fetch(endpoint);
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const data = await resp.json();
+          if (data.sections && data.sections.length) {
+            ingestSummarySections(data.sections);
+          } else {
+            showToast('No chapter sections found at that URL');
+          }
+        } catch (err) {
+          showToast(`Summary fetch failed (CORS/offline?): ${err.message}`, 4500);
+        }
+      }
 
-          // BeeLine gradient palettes for exported EPUBs
-          const { a: pBlue, b: pRed, n: pNeutral } = getActiveBeelineColors();
-          const lerpRgb = (a, b, t) => {
-            const r = Math.round(a[0] + (b[0] - a[0]) * t);
-            const g = Math.round(a[1] + (b[1] - a[1]) * t);
-            const bl = Math.round(a[2] + (b[2] - a[2]) * t);
-            return `rgb(${r},${g},${bl})`;
-          };
-
-          const applyBeelineForExport = (html) => {
-            const doc = new DOMParser().parseFromString(html, 'text/html');
-            const CHARS_PER_LINE = 62;
-            const blocks = doc.body.querySelectorAll('h1, h2, h3, h4, p, li, blockquote');
-            blocks.forEach(block => {
-              // Ensure words are wrapped even in Original mode
-              if (mode === 'original') {
-                const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, null);
-                const textNodes = [];
-                let n;
-                while ((n = walker.nextNode())) {
-                  if (n.nodeValue && n.nodeValue.trim()) textNodes.push(n);
-                }
-                textNodes.forEach(tNode => {
-                  const parts = tNode.nodeValue.split(/(\s+)/);
-                  const frag = doc.createDocumentFragment();
-                  parts.forEach(part => {
-                    if (!part) return;
-                    if (/^\s+$/.test(part)) frag.appendChild(doc.createTextNode(part));
-                    else {
-                      const sp = doc.createElement('span');
-                      sp.className = 'sf-bl-orig';
-                      sp.textContent = part;
-                      frag.appendChild(sp);
-                    }
-                  });
-                  tNode.parentNode.replaceChild(frag, tNode);
-                });
-              }
-
-              const spans = Array.from(block.querySelectorAll('span.sf-key, span.sf-fade, span.sf-bl-orig'));
-              if (spans.length === 0) return;
-
-              // Estimate visual lines for EPUB reflow (~62 chars per line)
-              const lines = [];
-              let currentLine = [];
-              let charCount = 0;
-              spans.forEach(sp => {
-                const len = (sp.textContent || '').length + 1;
-                if (currentLine.length > 0 && charCount + len > CHARS_PER_LINE) {
-                  lines.push(currentLine);
-                  currentLine = [sp];
-                  charCount = len;
-                } else {
-                  currentLine.push(sp);
-                  charCount += len;
-                }
-              });
-              if (currentLine.length > 0) lines.push(currentLine);
-
-              lines.forEach((lineSpans, lineIdx) => {
-                let startColor, endColor;
-                if (lineIdx % 4 === 0) { startColor = pBlue; endColor = pNeutral; }
-                else if (lineIdx % 4 === 1) { startColor = pNeutral; endColor = pRed; }
-                else if (lineIdx % 4 === 2) { startColor = pRed; endColor = pNeutral; }
-                else { startColor = pNeutral; endColor = pBlue; }
-
-                const count = lineSpans.length;
-                lineSpans.forEach((sp, i) => {
-                  const t = count <= 1 ? 0 : i / (count - 1);
-                  sp.setAttribute('style', `color:${lerpRgb(startColor, endColor, t)} !important;`);
-                });
-              });
-            });
-            return doc.body.innerHTML;
-          };
-
-          for (let i = 0; i < state.chapters.length; i++) {
-            const ch = state.chapters[i];
-            let processed = processChapterHtml(ch.html, i, mode);
-            if (state.beelineEnabled) {
-              processed = applyBeelineForExport(processed);
-            }
-
-            let extras = '';
-            const bullets = state.aiSummariesByChapter.get(i) || [];
-            if (bullets.length > 0) {
-              extras += `<hr/><h3>Chapter Summary</h3><ul>${bullets.map(b => `<li>${escapeXml(b)}</li>`).join('')}</ul>`;
-            }
-            const chGlossary = state.aiGlossaryByChapter.get(i) || [];
-            if (chGlossary.length > 0) {
-              extras += `<h3>Chapter Glossary</h3><ul>${chGlossary.map(g => `<li><strong>${escapeXml(g.term)}</strong> (${escapeXml(g.type)}): ${escapeXml(g.desc)}</li>`).join('')}</ul>`;
-            }
-
-            const css = mode === 'faded'
-              ? '<style>.sf-fade{opacity:0.28;}.sf-key{font-weight:600;}</style>'
-              : '';
+      // Export modified EPUB (with !important BeeLine for Moon+ Reader)
+      async function exportEpub() {
+        if (!state.zip) return;
+        try {
+          showToast('Building modified EPUB...');
+          const outZip = state.zip;
+          for (const ch of state.chapters) {
+            const container = transformHtmlForMode(ch.html, state.mode);
+            if (state.beeline) applyBeelineGradients(container, true);
             const xhtml = `<?xml version="1.0" encoding="utf-8"?>
-<!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml">
-<head><title>${escapeXml(ch.title)}</title>${css}</head>
-<body>${processed}${extras}</body>
-</html>`;
+<html xmlns="http://www.w3.org/1999/xhtml"><head><title>${escapeHtml(ch.title)}</title>
+<style>.sf-fade{opacity:${state.fadeOpacity} !important;}.sf-hide{display:none !important;}</style>
+</head><body>${container.innerHTML}</body></html>`;
             outZip.file(ch.href, xhtml);
           }
-
-          // Append full book summary & glossary as its own chapter at the end
-          const appendixHtml = buildGlossaryAppendixXhtml();
-          if (appendixHtml && state.opfPath) {
-            const appendixRel = 'sf_glossary_appendix.xhtml';
-            outZip.file(state.opfDir + appendixRel, appendixHtml);
-
-            const opfFile = outZip.file(state.opfPath);
-            if (opfFile) {
-              let opfText = await opfFile.async('string');
-              if (!opfText.includes('id="sf-glossary-appendix"')) {
-                opfText = opfText.replace('</manifest>', `  <item id="sf-glossary-appendix" href="${appendixRel}" media-type="application/xhtml+xml"/>\n</manifest>`);
-                opfText = opfText.replace('</spine>', `  <itemref idref="sf-glossary-appendix"/>\n</spine>`);
-                outZip.file(state.opfPath, opfText);
-              }
-            }
-          }
-
           const blob = await outZip.generateAsync({ type: 'blob', mimeType: 'application/epub+zip' });
           const a = document.createElement('a');
-          const safeTitle = state.bookTitle.replace(/[^a-z0-9-_ ]/gi, '').trim() || 'strider-book';
           a.href = URL.createObjectURL(blob);
-          a.download = `${safeTitle}-${mode}.epub`;
+          const safeTitle = state.bookTitle.replace(/[^a-z0-9_-]+/gi, '_').replace(/^_+|_+$/g, '') || 'book';
+          a.download = `${safeTitle}_${state.mode}${state.beeline ? '_beeline' : ''}.epub`;
+          document.body.appendChild(a);
           a.click();
-          URL.revokeObjectURL(a.href);
-          showToast(`Exported ${safeTitle}-${mode}.epub`);
+          a.remove();
+          showToast(`Exported ${a.download}`);
         } catch (err) {
           showToast(`Export failed: ${err.message}`, 4500);
         }
       }
 
-      // ============================================================
-      // EVENT LISTENERS
-      // ============================================================
+      // Event Listeners
       els.epubInput.addEventListener('change', e => handleEpubFile(e.target.files[0]));
-      els.chapterSelect.addEventListener('change', () => {
-        state.currentChapterIdx = Number(els.chapterSelect.value);
-        if (state.glossaryFilter !== 'all') {
-          state.glossaryFilter = String(state.currentChapterIdx);
-          els.glossaryFilterSelect.value = state.glossaryFilter;
-        }
-        renderChapter();
-      });
-      els.prevChapterBtn.addEventListener('click', () => {
-        if (state.currentChapterIdx > 0) {
-          state.currentChapterIdx--;
-          if (state.glossaryFilter !== 'all') {
-            state.glossaryFilter = String(state.currentChapterIdx);
-            els.glossaryFilterSelect.value = state.glossaryFilter;
-          }
-          renderChapter();
-        }
-      });
-      els.nextChapterBtn.addEventListener('click', () => {
-        if (state.currentChapterIdx < state.chapters.length - 1) {
-          state.currentChapterIdx++;
-          if (state.glossaryFilter !== 'all') {
-            state.glossaryFilter = String(state.currentChapterIdx);
-            els.glossaryFilterSelect.value = state.glossaryFilter;
-          }
-          renderChapter();
-        }
+      els.welcomeOpenBtn.addEventListener('click', () => els.epubInput.click());
+      els.chapterSelect.addEventListener('change', e => renderChapter(parseInt(e.target.value, 10), 0));
+      els.prevChapterBtn.addEventListener('click', () => renderChapter(state.currentChapterIdx - 1, 0));
+      els.nextChapterBtn.addEventListener('click', () => renderChapter(state.currentChapterIdx + 1, 0));
+      els.bottomPrevBtn.addEventListener('click', () => renderChapter(state.currentChapterIdx - 1, 0));
+      els.bottomNextBtn.addEventListener('click', () => renderChapter(state.currentChapterIdx + 1, 0));
+      els.exportEpubBtn.addEventListener('click', exportEpub);
+
+      els.progressHudBtn.addEventListener('click', () => {
+        state.progressScope = state.progressScope === 'chapter' ? 'book' : 'chapter';
+        localStorage.setItem('strider_progress_scope', state.progressScope);
+        updateProgressHud();
       });
 
-      els.modeOriginalBtn.addEventListener('click', () => setMode('original'));
-      els.modeFadedBtn.addEventListener('click', () => setMode('faded'));
-      els.modeStrippedBtn.addEventListener('click', () => setMode('stripped'));
+      let scrollSaveTimer = null;
+      els.mainReader.addEventListener('scroll', () => {
+        updateProgressHud();
+        clearTimeout(scrollSaveTimer);
+        scrollSaveTimer = setTimeout(saveProgress, 250);
+      });
 
-      els.themeToggleBtn.addEventListener('click', () => {
-        state.nightMode = !state.nightMode;
-        document.documentElement.classList.toggle('dark', state.nightMode);
-        document.body.className = state.nightMode
-          ? 'bg-slate-950 text-slate-100 min-h-screen flex flex-col'
-          : 'bg-stone-100 text-slate-900 min-h-screen flex flex-col';
-        document.documentElement.style.setProperty('--sf-key-color', state.nightMode ? '#ffffff' : '#0f172a');
-        document.documentElement.style.setProperty('--sf-fade-color', state.nightMode ? '#94a3b8' : '#64748b');
-        els.themeToggleBtn.textContent = state.nightMode ? 'Night Mode' : 'Light Mode';
-        if (state.beelineEnabled) renderChapter();
+      els.modeBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.mode = btn.dataset.mode;
+          els.modeBtns.forEach(b => {
+            const active = b.dataset.mode === state.mode;
+            b.className = `mode-btn py-1.5 rounded-lg text-[11px] font-bold transition ${active ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`;
+          });
+          if (state.chapters.length) renderChapter(state.currentChapterIdx, els.mainReader.scrollTop);
+        });
+      });
+
+      els.fadeOpacitySlider.addEventListener('input', e => {
+        const val = parseInt(e.target.value, 10);
+        state.fadeOpacity = val / 100;
+        els.fadeOpacityVal.textContent = `${val}%`;
+        document.documentElement.style.setProperty('--fade-opacity', String(state.fadeOpacity));
       });
 
       els.beelineToggleBtn.addEventListener('click', () => {
-        els.spacingPopover.classList.add('hidden');
-        els.beelinePopover.classList.toggle('hidden');
-      });
-      els.closeBeelineBtn.addEventListener('click', () => {
-        els.beelinePopover.classList.add('hidden');
-      });
-
-      els.beelineEnableCheck.addEventListener('change', e => {
-        state.beelineEnabled = e.target.checked;
-        els.beelineToggleBtn.textContent = state.beelineEnabled ? 'BeeLine: On' : 'BeeLine: Off';
-        els.beelineToggleBtn.className = state.beelineEnabled
-          ? 'px-3 py-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-rose-500 border border-blue-400/50 text-xs font-semibold text-white transition shadow-sm'
-          : 'px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 transition';
-        renderChapter();
+        state.beeline = !state.beeline;
+        els.beelineToggleBtn.textContent = state.beeline ? 'On' : 'Off';
+        els.beelineToggleBtn.className = `px-3 py-1 rounded-full text-[11px] font-bold border transition ${
+          state.beeline ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-slate-800 text-slate-300 border-slate-700'
+        }`;
+        els.beelineSettingsPanel.classList.toggle('hidden', !state.beeline);
+        if (state.chapters.length) renderChapter(state.currentChapterIdx, els.mainReader.scrollTop);
       });
 
-      els.beelinePaletteSelect.addEventListener('change', e => {
-        state.beelinePalette = e.target.value;
-        if (state.beelineEnabled) renderChapter();
-      });
-
-      let resizeBeelineTimer = null;
-      window.addEventListener('resize', () => {
-        if (!state.beelineEnabled) return;
-        clearTimeout(resizeBeelineTimer);
-        resizeBeelineTimer = setTimeout(() => renderChapter(), 150);
-      });
-
-      // Auto-save scroll position while reading
-      let scrollSaveTimer = null;
-      const mainReaderEl = els.readerContainer.closest('main');
-      if (mainReaderEl) {
-        mainReaderEl.addEventListener('scroll', () => {
-          clearTimeout(scrollSaveTimer);
-          scrollSaveTimer = setTimeout(saveReadingProgress, 300);
-        });
+      function saveBeelineColors() {
+        localStorage.setItem('strider_beeline_preset', state.beelinePreset);
+        localStorage.setItem('strider_beeline_color_a', state.beelineColorA);
+        localStorage.setItem('strider_beeline_color_b', state.beelineColorB);
       }
 
+      els.beelinePresetSelect.value = state.beelinePreset;
+      els.beelineColorA.value = state.beelineColorA;
+      els.beelineColorB.value = state.beelineColorB;
+
+      els.beelinePresetSelect.addEventListener('change', e => {
+        state.beelinePreset = e.target.value;
+        const pair = BEELINE_PRESETS[state.beelinePreset];
+        if (pair) {
+          state.beelineColorA = pair[0];
+          state.beelineColorB = pair[1];
+          els.beelineColorA.value = pair[0];
+          els.beelineColorB.value = pair[1];
+        }
+        saveBeelineColors();
+        if (state.beeline && state.chapters.length) renderChapter(state.currentChapterIdx, els.mainReader.scrollTop);
+      });
+
+      [els.beelineColorA, els.beelineColorB].forEach((input, idx) => {
+        input.addEventListener('input', e => {
+          state.beelinePreset = 'custom';
+          els.beelinePresetSelect.value = 'custom';
+          if (idx === 0) state.beelineColorA = e.target.value;
+          else state.beelineColorB = e.target.value;
+          saveBeelineColors();
+          if (state.beeline && state.chapters.length) renderChapter(state.currentChapterIdx, els.mainReader.scrollTop);
+        });
+      });
+
+      els.toggleInsightsBtn.addEventListener('click', () => {
+        state.insightsHidden = !state.insightsHidden;
+        els.aiInsightsBody.classList.toggle('hidden', state.insightsHidden);
+        els.toggleInsightsBtn.textContent = state.insightsHidden ? 'Show' : 'Hide';
+      });
+
+      els.fetchSummaryBtn.addEventListener('click', fetchSummaryFromUrl);
+      els.importSummaryInput.addEventListener('change', async e => {
+        const f = e.target.files[0];
+        if (!f) return;
+        try {
+          const text = await f.text();
+          const data = JSON.parse(text);
+          ingestSummarySections(data.sections || []);
+        } catch (err) {
+          showToast(`Invalid summary file: ${err.message}`, 3500);
+        } finally {
+          e.target.value = '';
+        }
+      });
+
       // Spacing popover
-      els.spacingBtn.addEventListener('click', () => {
-        els.beelinePopover.classList.add('hidden');
+      els.spacingBtn.addEventListener('click', e => {
+        e.stopPropagation();
         els.spacingPopover.classList.toggle('hidden');
       });
-      els.closeSpacingBtn.addEventListener('click', () => els.spacingPopover.classList.add('hidden'));
-
-      els.exitServerBtn.addEventListener('click', async () => {
-        els.exitServerBtn.disabled = true;
-        els.exitServerBtn.textContent = 'Closing...';
-        try {
-          await fetch('/api/shutdown', { method: 'POST' });
-        } catch (err) {
-          // Server may already be closing or user opened HTML directly without Python server
+      document.addEventListener('click', e => {
+        if (!els.spacingPopover.contains(e.target) && e.target !== els.spacingBtn) {
+          els.spacingPopover.classList.add('hidden');
         }
-        document.body.innerHTML = `
-          <div class="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
-            <div class="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center space-y-2 shadow-2xl">
-              <h1 class="text-lg font-bold text-white">Strider Shut Down</h1>
-              <p class="text-sm text-slate-400">The local server has been stopped cleanly. You can close this browser tab now.</p>
-            </div>
-          </div>`;
-        setTimeout(() => { window.close(); }, 300);
       });
       els.fontSizeSlider.addEventListener('input', e => {
         els.readerContent.style.fontSize = `${e.target.value}px`;
         els.fontSizeVal.textContent = `${e.target.value}px`;
-        if (state.beelineEnabled) requestAnimationFrame(applyBeelineGradients);
       });
       els.lineHeightSlider.addEventListener('input', e => {
-        document.documentElement.style.setProperty('--sf-line-height', e.target.value);
+        els.readerContent.style.lineHeight = e.target.value;
         els.lineHeightVal.textContent = e.target.value;
       });
-      els.paraGapSlider.addEventListener('input', e => {
-        document.documentElement.style.setProperty('--sf-para-gap', `${e.target.value}em`);
-        els.paraGapVal.textContent = `${e.target.value}em`;
-      });
-      els.letterSpacingSlider.addEventListener('input', e => {
-        document.documentElement.style.setProperty('--sf-letter-spacing', `${e.target.value}em`);
-        els.letterSpacingVal.textContent = `${e.target.value}em`;
-      });
       els.wordSpacingSlider.addEventListener('input', e => {
-        document.documentElement.style.setProperty('--sf-word-spacing', `${e.target.value}em`);
-        els.wordSpacingVal.textContent = `${e.target.value}em`;
-      });
-      els.fontFamilySelect.addEventListener('change', e => {
-        document.documentElement.style.setProperty('--sf-font-family', e.target.value);
-        if (state.beelineEnabled) requestAnimationFrame(applyBeelineGradients);
-      });
-      els.alignLeftBtn.addEventListener('click', () => {
-        document.documentElement.style.setProperty('--sf-text-align', 'left');
-        els.alignLeftBtn.className = 'px-2.5 py-1 rounded-md text-[11px] font-semibold bg-indigo-600 text-white';
-        els.alignJustifyBtn.className = 'px-2.5 py-1 rounded-md text-[11px] font-medium text-slate-300 hover:text-white';
-      });
-      els.alignJustifyBtn.addEventListener('click', () => {
-        document.documentElement.style.setProperty('--sf-text-align', 'justify');
-        els.alignJustifyBtn.className = 'px-2.5 py-1 rounded-md text-[11px] font-semibold bg-indigo-600 text-white';
-        els.alignLeftBtn.className = 'px-2.5 py-1 rounded-md text-[11px] font-medium text-slate-300 hover:text-white';
-      });
-      els.readerThemeSelect.addEventListener('change', e => {
-        const theme = e.target.value;
-        const themes = {
-          night: { dark: true, body: 'bg-slate-950 text-slate-100', key: '#ffffff', fade: '#94a3b8' },
-          light: { dark: false, body: 'bg-stone-100 text-slate-900', key: '#0f172a', fade: '#64748b' },
-          sepia: { dark: false, body: 'bg-[#f4ecd8] text-[#3b2f2f]', key: '#2c1e16', fade: '#8c7a6b' },
-          amoled: { dark: true, body: 'bg-black text-zinc-100', key: '#ffffff', fade: '#71717a' },
-          solarized: { dark: true, body: 'bg-[#002b36] text-[#93a1a1]', key: '#fdf6e3', fade: '#586e75' }
-        };
-        const t = themes[theme] || themes.night;
-        state.nightMode = t.dark;
-        document.documentElement.classList.toggle('dark', t.dark);
-        document.body.className = `${t.body} min-h-screen flex flex-col`;
-        document.documentElement.style.setProperty('--sf-key-color', t.key);
-        document.documentElement.style.setProperty('--sf-fade-color', t.fade);
-        els.themeToggleBtn.textContent = t.dark ? 'Night Mode' : 'Light Mode';
-        if (state.beelineEnabled) renderChapter();
+        els.readerContent.style.wordSpacing = `${e.target.value}px`;
+        els.wordSpacingVal.textContent = `${e.target.value}px`;
       });
       els.maxWidthSlider.addEventListener('input', e => {
-        els.readerContainer.style.maxWidth = `${e.target.value}px`;
+        els.readerWrapper.style.maxWidth = `${e.target.value}px`;
         els.maxWidthVal.textContent = `${e.target.value}px`;
-        if (state.beelineEnabled) requestAnimationFrame(applyBeelineGradients);
-      });
-      els.fadeOpacitySlider.addEventListener('input', e => {
-        document.documentElement.style.setProperty('--sf-fade-opacity', e.target.value);
-        els.fadeOpacityVal.textContent = e.target.value;
       });
 
-      // Insights tabs & filters
-      if (els.toggleInsightsBtn && els.insightsBody) {
-        els.toggleInsightsBtn.addEventListener('click', () => {
-          const isHidden = els.insightsBody.classList.toggle('hidden');
-          els.toggleInsightsBtn.textContent = isHidden ? 'Show' : 'Hide';
+      // Reader Theme & Moon+ Typography Controls
+      function applyReaderTheme(theme) {
+        els.mainReader.classList.remove('theme-dark', 'theme-amoled', 'theme-sepia', 'theme-light');
+        els.mainReader.classList.add(`theme-${theme}`);
+        els.themeBtns.forEach(b => {
+          b.classList.toggle('border-indigo-500', b.dataset.theme === theme);
+          b.classList.toggle('border-slate-700', b.dataset.theme !== theme);
         });
+        localStorage.setItem('strider_theme', theme);
       }
-      if (els.tabSummaryBtn && els.tabGlossaryBtn && els.aiSummaryPanel && els.aiGlossaryPanel) {
-        els.tabSummaryBtn.addEventListener('click', () => {
-          state.aiActiveTab = 'summary';
-          els.aiSummaryPanel.classList.remove('hidden');
-          els.aiGlossaryPanel.classList.add('hidden');
-          els.tabSummaryBtn.className = 'px-3 py-1 rounded-lg text-xs font-semibold bg-indigo-600 text-white transition';
-          els.tabGlossaryBtn.className = 'px-3 py-1 rounded-lg text-xs font-medium text-slate-300 hover:text-white transition';
+      els.themeBtns.forEach(btn => {
+        btn.addEventListener('click', () => applyReaderTheme(btn.dataset.theme));
+      });
+      els.paraIndentSlider.addEventListener('input', e => {
+        document.documentElement.style.setProperty('--para-indent', `${e.target.value}em`);
+        els.paraIndentVal.textContent = `${e.target.value}em`;
+        localStorage.setItem('strider_para_indent', e.target.value);
+      });
+      els.paraSpacingSlider.addEventListener('input', e => {
+        document.documentElement.style.setProperty('--para-spacing', `${e.target.value}em`);
+        els.paraSpacingVal.textContent = `${e.target.value}em`;
+        localStorage.setItem('strider_para_spacing', e.target.value);
+      });
+      els.sidePaddingSlider.addEventListener('input', e => {
+        els.readerWrapper.style.paddingLeft = `${e.target.value}px`;
+        els.readerWrapper.style.paddingRight = `${e.target.value}px`;
+        els.sidePaddingVal.textContent = `${e.target.value}px`;
+        localStorage.setItem('strider_side_padding', e.target.value);
+      });
+      function applyTextAlign(align) {
+        document.documentElement.style.setProperty('--text-align', align);
+        els.alignBtns.forEach(b => {
+          const active = b.dataset.align === align;
+          b.className = `align-btn px-2 py-0.5 rounded text-[10px] font-bold ${active ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300'}`;
         });
-        els.tabGlossaryBtn.addEventListener('click', () => {
-          state.aiActiveTab = 'glossary';
-          state.glossaryFilter = String(state.currentChapterIdx);
-          if (els.glossaryFilterSelect) els.glossaryFilterSelect.value = state.glossaryFilter;
-          els.aiGlossaryPanel.classList.remove('hidden');
-          els.aiSummaryPanel.classList.add('hidden');
-          els.tabGlossaryBtn.className = 'px-3 py-1 rounded-lg text-xs font-semibold bg-indigo-600 text-white transition';
-          els.tabSummaryBtn.className = 'px-3 py-1 rounded-lg text-xs font-medium text-slate-300 hover:text-white transition';
-          renderInsightsCard();
-        });
+        localStorage.setItem('strider_text_align', align);
       }
-      if (els.glossaryFilterSelect) {
-        els.glossaryFilterSelect.addEventListener('change', e => {
-          state.glossaryFilter = e.target.value;
-          renderInsightsCard();
-        });
+      els.alignBtns.forEach(btn => {
+        btn.addEventListener('click', () => applyTextAlign(btn.dataset.align));
+      });
+
+      // Restore saved theme & Moon+ typography settings
+      applyReaderTheme(localStorage.getItem('strider_theme') || 'dark');
+      const savedIndent = localStorage.getItem('strider_para_indent');
+      if (savedIndent !== null) {
+        els.paraIndentSlider.value = savedIndent;
+        document.documentElement.style.setProperty('--para-indent', `${savedIndent}em`);
+        els.paraIndentVal.textContent = `${savedIndent}em`;
       }
+      const savedParaSpacing = localStorage.getItem('strider_para_spacing');
+      if (savedParaSpacing !== null) {
+        els.paraSpacingSlider.value = savedParaSpacing;
+        document.documentElement.style.setProperty('--para-spacing', `${savedParaSpacing}em`);
+        els.paraSpacingVal.textContent = `${savedParaSpacing}em`;
+      }
+      const savedPad = localStorage.getItem('strider_side_padding');
+      if (savedPad !== null) {
+        els.sidePaddingSlider.value = savedPad;
+        els.readerWrapper.style.paddingLeft = `${savedPad}px`;
+        els.readerWrapper.style.paddingRight = `${savedPad}px`;
+        els.sidePaddingVal.textContent = `${savedPad}px`;
+      }
+      applyTextAlign(localStorage.getItem('strider_text_align') || 'left');
 
-      // Book Summary Lookup listeners
-      els.fetchSummaryUrlBtn.addEventListener('click', () => fetchSummaryFromUrl());
-      els.wikiBaseUrl.addEventListener('keydown', e => {
-        if (e.key === 'Enter') fetchSummaryFromUrl();
+      // Server config toggle & load
+      els.toggleServerConfigBtn.addEventListener('click', () => {
+        els.serverConfigPanel.classList.toggle('hidden');
       });
-      els.wikiSearchBtn.addEventListener('click', () => searchWiki());
-      els.wikiSearchInput.addEventListener('keydown', e => {
-        if (e.key === 'Enter') searchWiki();
+      els.saveServerBtn.addEventListener('click', () => {
+        localStorage.setItem('strider_server_cfg', JSON.stringify({
+          url: els.serverUrlInput.value.trim(),
+          token: els.serverTokenInput.value.trim(),
+          libraryId: els.serverLibraryIdInput.value.trim()
+        }));
+        showToast('Server settings saved');
       });
-      els.wikiResultsBox.addEventListener('click', e => {
-        const btn = e.target.closest('button[data-wiki-action]');
-        if (!btn) return;
-        const action = btn.dataset.wikiAction;
-        const title = btn.dataset.title;
-        if (action === 'summary') fetchWikiPageAsSummary(title);
-        else if (action === 'glossary') fetchWikiPageAsGlossary(title);
-      });
-      els.fetchCurrentChapterWikiBtn.addEventListener('click', () => {
-        if (state.chapters.length === 0) return;
-        const q = `${state.bookTitle}`;
-        els.wikiSearchInput.value = q;
-        searchWiki(q);
-      });
-      els.clearWikiBtn.addEventListener('click', () => {
-        state.aiSummariesByChapter.clear();
-        state.aiGlossaryByChapter.clear();
-        updateExportEngineIndicator();
-        renderInsightsCard();
-        showToast('Cleared summaries & glossary');
+      els.loadServerLibraryBtn.addEventListener('click', async () => {
+        const base = els.serverUrlInput.value.trim().replace(/\/+$/, '');
+        const token = els.serverTokenInput.value.trim();
+        const libId = els.serverLibraryIdInput.value.trim();
+        if (!base) return showToast('Enter a server URL first');
+        els.serverLibraryList.classList.remove('hidden');
+        els.serverLibraryList.innerHTML = '<p class="text-[11px] text-slate-400">Connecting to server...</p>';
+        try {
+          const url = libId ? `${base}/api/libraries/${encodeURIComponent(libId)}/items` : `${base}/api/libraries`;
+          const resp = await fetch(url, {
+            method: 'GET',
+            headers: token ? { Authorization: `Bearer ${token}` } : {}
+          });
+          if (resp.status === 401 || resp.status === 403) {
+            throw new Error(`HTTP ${resp.status}: Unauthorized — check your API token.`);
+          }
+          if (!resp.ok) throw new Error(`HTTP ${resp.status} from ${url}`);
+          const data = await resp.json();
+          const items = data.results || data.libraries || [];
+          if (!items.length) {
+            els.serverLibraryList.innerHTML = '<p class="text-[11px] text-slate-500">Connected, but no items found.</p>';
+            return;
+          }
+          els.serverLibraryList.innerHTML = '';
+          items.forEach(it => {
+            const label = it.name || it.media?.metadata?.title || it.id;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'w-full text-left px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[11px] text-slate-200 truncate transition';
+            btn.textContent = label;
+            if (!libId && it.id) {
+              btn.title = 'Click to load items from this library';
+              btn.addEventListener('click', () => {
+                els.serverLibraryIdInput.value = it.id;
+                els.loadServerLibraryBtn.click();
+              });
+            }
+            els.serverLibraryList.appendChild(btn);
+          });
+          showToast(`Loaded ${items.length} ${libId ? 'books' : 'libraries'}`);
+        } catch (err) {
+          const isCors = err.name === 'TypeError' && /failed to fetch/i.test(err.message);
+          const msg = isCors
+            ? 'Blocked by CORS or unreachable server. Allow CORS headers on your reverse proxy for books.goontherserver.com.'
+            : err.message;
+          els.serverLibraryList.innerHTML = `<p class="text-[11px] text-rose-400 leading-snug">${escapeHtml(msg)}</p>`;
+          showToast(`Server error: ${isCors ? 'CORS / Network blocked' : err.message}`, 4500);
+        }
       });
 
-      // Export buttons
-      els.exportFadedBtn.addEventListener('click', () => exportEpub('faded'));
-      els.exportStrippedBtn.addEventListener('click', () => exportEpub('stripped'));
+      // Restore server settings & library on boot
+      try {
+        const cfg = JSON.parse(localStorage.getItem('strider_server_cfg') || '{}');
+        if (cfg.url) els.serverUrlInput.value = cfg.url;
+        if (cfg.token) els.serverTokenInput.value = cfg.token;
+        if (cfg.libraryId) els.serverLibraryIdInput.value = cfg.libraryId;
+      } catch {}
+      renderSavedLibrary();
 
-      // Initial defaults
-      updateExportEngineIndicator();
+      // Guarded PWA Service Worker registration
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+        try {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        } catch {}
+      }
     })();
-  </script>
-  <script>
-    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
-      });
-    }
   </script>
 </body>
 </html>
