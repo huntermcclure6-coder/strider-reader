@@ -1,3 +1,4 @@
+```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -92,6 +93,18 @@
       background: rgba(250, 204, 21, 0.85);
       color: #020617;
     }
+    /* User Highlights & Annotations */
+    mark.sf-hl {
+      border-radius: 3px;
+      padding: 0 2px;
+      cursor: pointer;
+      color: inherit;
+    }
+    mark.sf-hl-yellow { background: rgba(250, 204, 21, 0.32); }
+    mark.sf-hl-green  { background: rgba(52, 211, 153, 0.30); }
+    mark.sf-hl-blue   { background: rgba(96, 165, 250, 0.32); }
+    mark.sf-hl-pink   { background: rgba(244, 114, 182, 0.32); }
+    mark.sf-hl-has-note { border-bottom: 2px dotted rgba(255, 255, 255, 0.75); }
     /* Subtle custom scrollbars */
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
@@ -179,6 +192,17 @@
           </div>
         </div>
 
+        <!-- Highlights & Notes -->
+        <div class="pt-2 border-t border-slate-800 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-semibold text-slate-400">Highlights &amp; Notes</span>
+            <span id="highlightsCount" class="text-[10px] text-slate-500">0</span>
+          </div>
+          <div id="highlightsList" class="space-y-1.5 max-h-40 overflow-y-auto">
+            <p class="text-[11px] text-slate-500 italic">Select text while reading to highlight, add a note, or define a word.</p>
+          </div>
+        </div>
+
         <!-- Chapter Summaries Fetch (under Book File) -->
         <div class="pt-2 border-t border-slate-800 space-y-1.5">
           <div class="flex items-center justify-between">
@@ -213,10 +237,10 @@
       <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
         <!-- Auto-Scroll Controls with Speed Stepper -->
         <div class="flex items-center bg-slate-800 rounded-lg overflow-hidden border border-slate-700">
-          <button id="autoScrollDecBtn" type="button" class="hidden sm:inline-flex px-1.5 py-1 text-slate-300 hover:text-white hover:bg-slate-700 text-xs font-bold transition" title="Slower auto-scroll">−</button>
+          <button id="autoScrollDecBtn" type="button" class="inline-flex px-1.5 py-1 text-slate-300 hover:text-white hover:bg-slate-700 text-xs font-bold transition" title="Slower auto-scroll">−</button>
           <button id="autoScrollBtn" type="button" class="px-1.5 sm:px-2 py-1 text-slate-200 hover:bg-slate-700 text-[11px] font-semibold transition" title="Auto-Scroll (Space)">Scroll</button>
-          <span id="autoScrollTopSpeedVal" class="hidden sm:inline px-1 text-[10px] font-semibold text-slate-400 select-none">35</span>
-          <button id="autoScrollIncBtn" type="button" class="hidden sm:inline-flex px-1.5 py-1 text-slate-300 hover:text-white hover:bg-slate-700 text-xs font-bold transition" title="Faster auto-scroll">+</button>
+          <span id="autoScrollTopSpeedVal" class="inline px-1 text-[10px] font-semibold text-slate-400 select-none">35</span>
+          <button id="autoScrollIncBtn" type="button" class="inline-flex px-1.5 py-1 text-slate-300 hover:text-white hover:bg-slate-700 text-xs font-bold transition" title="Faster auto-scroll">+</button>
         </div>
 
         <!-- In-Chapter Find Trigger -->
@@ -398,6 +422,76 @@
   <!-- Toast Notification -->
   <div id="toast" class="hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-slate-900 border border-slate-700 text-xs font-semibold text-white shadow-xl"></div>
 
+  <!-- Floating Selection Toolbar (Highlight / Note / Define) -->
+  <div id="selectionToolbar" class="hidden fixed z-50 bg-slate-900/95 border border-slate-700 rounded-xl shadow-2xl px-2 py-1.5 flex items-center gap-1.5 backdrop-blur">
+    <button type="button" data-hl-color="yellow" class="w-5 h-5 rounded-full bg-yellow-400 hover:scale-110 transition" title="Highlight Yellow"></button>
+    <button type="button" data-hl-color="green" class="w-5 h-5 rounded-full bg-emerald-400 hover:scale-110 transition" title="Highlight Green"></button>
+    <button type="button" data-hl-color="blue" class="w-5 h-5 rounded-full bg-blue-400 hover:scale-110 transition" title="Highlight Blue"></button>
+    <button type="button" data-hl-color="pink" class="w-5 h-5 rounded-full bg-pink-400 hover:scale-110 transition" title="Highlight Pink"></button>
+    <div class="w-px h-4 bg-slate-700 mx-0.5"></div>
+    <button id="selNoteBtn" type="button" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-slate-200 transition">Note</button>
+    <button id="selMentionsBtn" type="button" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-slate-200 transition">Mentions</button>
+    <button id="selDefineBtn" type="button" class="px-2 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-[11px] font-bold text-white transition">Define</button>
+  </div>
+
+  <!-- Annotation / Note Modal -->
+  <div id="noteModal" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-4 space-y-3 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 id="noteModalTitle" class="text-sm font-bold text-white">Add Note</h3>
+        <button id="noteModalCloseBtn" type="button" class="text-slate-400 hover:text-white text-lg font-bold px-1">×</button>
+      </div>
+      <blockquote id="noteModalQuote" class="text-xs text-slate-300 italic border-l-2 border-indigo-500 pl-2.5 max-h-24 overflow-y-auto"></blockquote>
+      <div class="flex items-center gap-2">
+        <span class="text-[11px] text-slate-400">Color:</span>
+        <button type="button" data-note-color="yellow" class="note-color-btn w-5 h-5 rounded-full bg-yellow-400 ring-2 ring-white"></button>
+        <button type="button" data-note-color="green" class="note-color-btn w-5 h-5 rounded-full bg-emerald-400"></button>
+        <button type="button" data-note-color="blue" class="note-color-btn w-5 h-5 rounded-full bg-blue-400"></button>
+        <button type="button" data-note-color="pink" class="note-color-btn w-5 h-5 rounded-full bg-pink-400"></button>
+      </div>
+      <textarea id="noteModalInput" rows="3" placeholder="Write your annotation..." class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"></textarea>
+      <div class="flex items-center justify-between gap-2 pt-1">
+        <button id="noteModalDeleteBtn" type="button" class="hidden px-3 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 text-xs font-semibold transition">Delete</button>
+        <div class="flex items-center gap-2 ml-auto">
+          <button id="noteModalCancelBtn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition">Cancel</button>
+          <button id="noteModalSaveBtn" type="button" class="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dictionary Definition Drawer -->
+  <div id="dictModal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-4 space-y-2.5 shadow-2xl max-h-[75vh] flex flex-col">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 id="dictWord" class="text-base font-extrabold text-white"></h3>
+          <p id="dictPhonetic" class="text-[11px] text-indigo-300"></p>
+        </div>
+        <button id="dictCloseBtn" type="button" class="text-slate-400 hover:text-white text-lg font-bold px-1">×</button>
+      </div>
+      <div id="dictBody" class="overflow-y-auto text-xs text-slate-300 space-y-2.5 pr-1"></div>
+    </div>
+  </div>
+
+  <!-- Book Mentions Modal (X-Ray style) -->
+  <div id="mentionsModal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-4 space-y-3 shadow-2xl max-h-[80vh] flex flex-col">
+      <div class="flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <h3 id="mentionsWord" class="text-base font-extrabold text-white truncate"></h3>
+          <p id="mentionsSubtitle" class="text-[11px] text-slate-400"></p>
+        </div>
+        <button id="mentionsCloseBtn" type="button" class="text-slate-400 hover:text-white text-lg font-bold px-1 shrink-0">×</button>
+      </div>
+      <div class="flex items-center gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+        <button id="mentionsTabPrev" type="button" class="flex-1 py-1.5 rounded-lg text-[11px] font-bold bg-indigo-600 text-white transition">Previous (0)</button>
+        <button id="mentionsTabFuture" type="button" class="flex-1 py-1.5 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-slate-200 transition">Future (0)</button>
+      </div>
+      <div id="mentionsBody" class="overflow-y-auto text-xs text-slate-300 space-y-2 pr-1"></div>
+    </div>
+  </div>
+
   <script>
     (() => {
       const DEFAULT_WORKER_URL = 'https://strider.huntermcclure6.workers.dev';
@@ -476,13 +570,32 @@
         savedLibraryCount: document.getElementById('savedLibraryCount'),
         addBookmarkBtn: document.getElementById('addBookmarkBtn'),
         bookmarksList: document.getElementById('bookmarksList'),
-        summaryUrlInput: document.getElementById('summaryUrlInput'),
-        fetchSummaryBtn: document.getElementById('fetchSummaryBtn'),
-        cloudSyncUrlInput: document.getElementById('cloudSyncUrlInput'),
-        saveCloudSyncUrlBtn: document.getElementById('saveCloudSyncUrlBtn'),
-        cloudSyncNowBtn: document.getElementById('cloudSyncNowBtn'),
-        cloudSyncStatus: document.getElementById('cloudSyncStatus'),
-        toggleAllSummariesBtn: document.getElementById('toggleAllSummariesBtn'),
+        highlightsCount: document.getElementById('highlightsCount'),
+        highlightsList: document.getElementById('highlightsList'),
+        selectionToolbar: document.getElementById('selectionToolbar'),
+        selNoteBtn: document.getElementById('selNoteBtn'),
+        selMentionsBtn: document.getElementById('selMentionsBtn'),
+        selDefineBtn: document.getElementById('selDefineBtn'),
+        noteModal: document.getElementById('noteModal'),
+        noteModalTitle: document.getElementById('noteModalTitle'),
+        noteModalQuote: document.getElementById('noteModalQuote'),
+        noteModalInput: document.getElementById('noteModalInput'),
+        noteModalDeleteBtn: document.getElementById('noteModalDeleteBtn'),
+        noteModalCancelBtn: document.getElementById('noteModalCancelBtn'),
+        noteModalCloseBtn: document.getElementById('noteModalCloseBtn'),
+        noteModalSaveBtn: document.getElementById('noteModalSaveBtn'),
+        dictModal: document.getElementById('dictModal'),
+        dictWord: document.getElementById('dictWord'),
+        dictPhonetic: document.getElementById('dictPhonetic'),
+        dictBody: document.getElementById('dictBody'),
+        dictCloseBtn: document.getElementById('dictCloseBtn'),
+        mentionsModal: document.getElementById('mentionsModal'),
+        mentionsWord: document.getElementById('mentionsWord'),
+        mentionsSubtitle: document.getElementById('mentionsSubtitle'),
+        mentionsTabPrev: document.getElementById('mentionsTabPrev'),
+        mentionsTabFuture: document.getElementById('mentionsTabFuture'),
+        mentionsBody: document.getElementById('mentionsBody'),
+        mentionsCloseBtn: document.getElementById('mentionsCloseBtn'),
         summaryStatus: document.getElementById('summaryStatus'),
         summaryContent: document.getElementById('summaryContent'),
         fadeOverlayToggle: document.getElementById('fadeOverlayToggle'),
@@ -988,27 +1101,141 @@
           return 1;
         }
 
+        const SENTENCE_STARTERS = new Set([
+          'the','a','an','and','but','or','nor','for','yet','so',
+          'he','she','it','they','we','you','i','his','her','its','their','our','your','my',
+          'this','that','these','those','there','here','who','whom','whose','which','what','where','when','why','how',
+          'in','on','at','to','from','with','by','of','as','into','onto','upon','over','under','after','before','during','until','while','since','because','although','though','if','unless','once',
+          'no','not','never','none','nothing','now','then','still','just','even','only','also','already','again','soon','later','today','tomorrow','yesterday','however','meanwhile','instead','otherwise','finally','suddenly','perhaps','maybe','yes','well','oh','ah','hey','please','sure','okay','ok',
+          'all','some','many','most','few','several','every','each','either','neither','both','one','two','three','four','five','first','second','third','next','last','other','another','such','very','too','much','more'
+        ]);
+
+        function isProperNoun(tok, isSentenceStart) {
+          // Strip leading/trailing quotes, brackets, and punctuation to inspect the core word
+          const clean = tok.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '');
+          if (!clean) return false;
+          // Must start with an uppercase letter
+          if (!/^[A-Z]/.test(clean)) return false;
+          // Ignore single-letter "I" / "A" at sentence start, keep mid-sentence capitalized words
+          if (!isSentenceStart) return true;
+          // At the start of a sentence, still treat it as a proper noun if it isn't a common sentence-starter word
+          const base = clean.toLowerCase().split("'")[0];
+          if (base.length > 1 && !SENTENCE_STARTERS.has(base)) return true;
+          return false;
+        }
+
+        // Common verbs + common verb suffix heuristics so action words stay bright in Fade mode
+        const COMMON_VERBS = new Set([
+          'am','is','are','was','were','be','been','being',
+          'have','has','had','having','do','does','did','doing','done',
+          'will','would','shall','should','can','could','may','might','must',
+          'go','goes','went','gone','going','come','comes','came','coming',
+          'get','gets','got','gotten','getting','make','makes','made','making',
+          'know','knows','knew','known','knowing','think','thinks','thought','thinking',
+          'take','takes','took','taken','taking','see','sees','saw','seen','seeing',
+          'look','looks','looked','looking','want','wants','wanted','wanting',
+          'give','gives','gave','given','giving','use','uses','used','using',
+          'find','finds','found','finding','tell','tells','told','telling',
+          'ask','asks','asked','asking','work','works','worked','working',
+          'seem','seems','seemed','seeming','feel','feels','felt','feeling',
+          'try','tries','tried','trying','leave','leaves','left','leaving',
+          'call','calls','called','calling','keep','keeps','kept','keeping',
+          'let','lets','letting','begin','begins','began','begun','beginning',
+          'help','helps','helped','helping','talk','talks','talked','talking',
+          'turn','turns','turned','turning','start','starts','started','starting',
+          'show','shows','showed','shown','showing','hear','hears','heard','hearing',
+          'play','plays','played','playing','run','runs','ran','running',
+          'move','moves','moved','moving','live','lives','lived','living',
+          'believe','believes','believed','hold','holds','held','holding',
+          'bring','brings','brought','bringing','happen','happens','happened',
+          'write','writes','wrote','written','writing','provide','provides','provided',
+          'sit','sits','sat','sitting','stand','stands','stood','standing',
+          'lose','loses','lost','losing','pay','pays','paid','paying',
+          'meet','meets','met','meeting','include','includes','included',
+          'continue','continues','continued','set','sets','setting',
+          'learn','learns','learned','learnt','change','changes','changed',
+          'lead','leads','led','leading','understand','understands','understood',
+          'watch','watches','watched','follow','follows','followed',
+          'stop','stops','stopped','create','creates','created',
+          'speak','speaks','spoke','spoken','read','reads','reading',
+          'allow','allows','allowed','add','adds','added','spend','spends','spent',
+          'grow','grows','grew','grown','open','opens','opened',
+          'walk','walks','walked','win','wins','won','offer','offers','offered',
+          'remember','remembers','remembered','love','loves','loved',
+          'consider','considers','considered','appear','appears','appeared',
+          'buy','buys','bought','wait','waits','waited','serve','serves','served',
+          'die','dies','died','send','sends','sent','expect','expects','expected',
+          'build','builds','built','stay','stays','stayed','fall','falls','fell','fallen',
+          'cut','cuts','reach','reaches','reached','kill','kills','killed',
+          'remain','remains','remained','say','says','said','saying',
+          'put','puts','putting','mean','means','meant','become','becomes','became',
+          'pull','pulls','pulled','push','pushes','pushed','step','steps','stepped',
+          'nod','nods','nodded','shake','shakes','shook','smile','smiles','smiled',
+          'laugh','laughs','laughed','cry','cries','cried','shout','shouts','shouted',
+          'whisper','whispers','whispered','answer','answers','answered',
+          'reply','replies','replied','return','returns','returned','rise','rises','rose',
+          'sleep','sleeps','slept','wake','wakes','woke','grab','grabs','grabbed',
+          'drop','drops','dropped','catch','catches','caught','throw','throws','threw',
+          'break','breaks','broke','broken','fight','fights','fought'
+        ]);
+
+        const NON_VERB_ED_ING = new Set([
+          'bed','red','fed','led','wed','shed','sled','hundred','thousand',
+          'thing','things','ring','king','wing','string','spring','morning','evening',
+          'ceiling','feeling','building','meeting','wedding','clothing','nothing','anything','something','everything'
+        ]);
+
+        function isVerb(tok) {
+          const clean = tok.replace(/^[^A-Za-z0-9'-]+|[^A-Za-z0-9'-]+$/g, '').toLowerCase();
+          if (!clean || clean.length < 2) return false;
+          // Handle contractions like "didn't", "wasn't", "I'm", "she's", "we're", "they'll"
+          const base = clean.split("'")[0];
+          if (COMMON_VERBS.has(clean) || COMMON_VERBS.has(base)) return true;
+          // Common verb suffixes (-ing, -ed, -ize, -ify)
+          if (NON_VERB_ED_ING.has(clean)) return false;
+          if (clean.length > 4 && (clean.endsWith('ing') || clean.endsWith('ed') || clean.endsWith('ize') || clean.endsWith('ify'))) {
+            return true;
+          }
+          return false;
+        }
+
+        function shouldKeepBright(tok, isSentenceStart) {
+          return isProperNoun(tok, isSentenceStart) || isVerb(tok);
+        }
+
+        function tokenizeWithSentenceState(str) {
+          const tokens = str.split(/(\s+)/);
+          let atSentenceStart = true;
+          return tokens.map(tok => {
+            if (!tok.trim()) return { tok, isWord: false, isSentenceStart: atSentenceStart };
+            const currentStart = atSentenceStart;
+            // After terminal punctuation (. ! ?), the next word starts a new sentence
+            atSentenceStart = /[.!?]["'”’\)\]]*$/.test(tok.trim());
+            return { tok, isWord: true, isSentenceStart: currentStart };
+          });
+        }
+
         if (useFade && useBeeline) {
           const { a, mid, b } = state.beelineColors;
-          const words = text.split(/(\s+)/);
-          const totalWords = Math.max(1, words.filter(w => w.trim()).length - 1);
+          const items = tokenizeWithSentenceState(text);
+          const totalWords = Math.max(1, items.filter(i => i.isWord).length - 1);
           let wIdx = 0;
-          return words.map(tok => {
-            if (!tok.trim()) return tok;
+          return items.map(({ tok, isWord, isSentenceStart }) => {
+            if (!isWord) return tok;
             const pos = wIdx / totalWords;
             const color = pos <= 0.5 ? lerpColor(a, mid, pos * 2) : lerpColor(mid, b, (pos - 0.5) * 2);
-            const op = wordOpacity(wIdx);
+            const op = shouldKeepBright(tok, isSentenceStart) ? 1 : wordOpacity(wIdx);
             wIdx++;
             return `<span style="color:${color};opacity:${op.toFixed(2)}">${escapeHtml(tok)}</span>`;
           }).join('');
         }
 
         if (useFade) {
-          const words = text.split(/(\s+)/);
+          const items = tokenizeWithSentenceState(text);
           let wIdx = 0;
-          return words.map(tok => {
-            if (!tok.trim()) return tok;
-            const op = wordOpacity(wIdx);
+          return items.map(({ tok, isWord, isSentenceStart }) => {
+            if (!isWord) return tok;
+            const op = shouldKeepBright(tok, isSentenceStart) ? 1 : wordOpacity(wIdx);
             wIdx++;
             return `<span style="opacity:${op.toFixed(2)}">${escapeHtml(tok)}</span>`;
           }).join('');
@@ -1170,12 +1397,39 @@
             manifest[it.getAttribute('id')] = it.getAttribute('href');
           });
           const { map: tocMap, norm: normHref } = await buildMetadataChapterMap(zip, doc, opfDir);
+          const resolveZipPath = (baseDir, relPath) => {
+            const parts = (baseDir + String(relPath || '').split('#')[0]).split('/');
+            const out = [];
+            for (const p of parts) {
+              if (!p || p === '.') continue;
+              if (p === '..') out.pop();
+              else out.push(p);
+            }
+            return out.join('/');
+          };
+          const guessMime = (p) => {
+            const ext = String(p || '').split('.').pop().toLowerCase();
+            return ({ jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' })[ext] || 'image/jpeg';
+          };
+          const imageCache = {};
+          const getImageDataUrl = async (chapterDir, src) => {
+            if (!src || /^data:|^https?:/i.test(src)) return src;
+            const path = resolveZipPath(chapterDir, decodeURIComponent(src));
+            if (imageCache[path]) return imageCache[path];
+            const imgEntry = zip.file(path) || zip.file(decodeURIComponent(path));
+            if (!imgEntry) return '';
+            const b64 = await imgEntry.async('base64');
+            const dataUrl = `data:${guessMime(path)};base64,${b64}`;
+            imageCache[path] = dataUrl;
+            return dataUrl;
+          };
           const spineIds = Array.from(doc.querySelectorAll('spine > itemref')).map(r => r.getAttribute('idref'));
           const chapters = [];
           for (let i = 0; i < spineIds.length; i++) {
             const href = manifest[spineIds[i]];
             if (!href) continue;
             const fullPath = opfDir + href.split('#')[0];
+            const chapterDir = fullPath.includes('/') ? fullPath.slice(0, fullPath.lastIndexOf('/') + 1) : '';
             const entry = zip.file(decodeURIComponent(fullPath)) || zip.file(fullPath);
             if (!entry) continue;
             const html = await entry.async('string');
@@ -1184,9 +1438,18 @@
             const metaTitle = tocMap.get(normHref(fullPath)) || '';
             const heading = extractChapterHeading(parsed, chapters.length, metaTitle, title);
             const normHeading = heading.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-            const blocks = Array.from(parsed.querySelectorAll('p, h1, h2, h3, blockquote, hr, [epub\\:type="pagebreak"], [role="doc-pagebreak"], .pagebreak'));
+            const blocks = Array.from(parsed.querySelectorAll('p, h1, h2, h3, blockquote, hr, img, [epub\\:type="pagebreak"], [role="doc-pagebreak"], .pagebreak'));
             const paras = [];
             for (const el of blocks) {
+              if (el.tagName === 'IMG') {
+                const rawSrc = el.getAttribute('src') || el.getAttribute('data-src') || '';
+                const dataUrl = await getImageDataUrl(chapterDir, rawSrc);
+                if (dataUrl) {
+                  const alt = (el.getAttribute('alt') || '').replace(/\s+/g, ' ').trim();
+                  paras.push(`__IMG__${dataUrl}__ALT__${alt}`);
+                }
+                continue;
+              }
               const isBreak =
                 el.tagName === 'HR' ||
                 el.getAttribute('role') === 'doc-pagebreak' ||
@@ -1202,11 +1465,12 @@
               const normP = txt.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
               if (paras.length > 0 && normP === normHeading) continue;
               const prevTxt = paras.length > 0 ? paras[paras.length - 1] : '';
-              if (!prevTxt.startsWith('__PB__') && normP === prevTxt.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()) continue;
+              if (!prevTxt.startsWith('__PB__') && !prevTxt.startsWith('__IMG__') && normP === prevTxt.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()) continue;
               paras.push(txt);
             }
-            const wordCount = paras.filter(p => !p.startsWith('__PB__')).join(' ').split(/\s+/).filter(Boolean).length;
-            if (wordCount > 5) chapters.push({ title: heading, paras, wordCount });
+            const hasImages = paras.some(p => p.startsWith('__IMG__'));
+            const wordCount = paras.filter(p => !p.startsWith('__PB__') && !p.startsWith('__IMG__')).join(' ').split(/\s+/).filter(Boolean).length;
+            if (wordCount > 5 || hasImages) chapters.push({ title: heading, paras, wordCount });
           }
           if (!chapters.length) throw new Error('No readable chapters found in EPUB.');
           state.bookTitle = title;
@@ -1228,6 +1492,7 @@
           renderChapter(startIdx, saved?.scrollTop || 0);
           saveProgress();
           renderBookmarks();
+          renderHighlightsSidebar();
           syncProgressToServer();
           pullBookFromCloud(title);
         } catch (err) {
@@ -1255,6 +1520,13 @@
             const pbLabel = p.slice(6).trim();
             return `<div class="sf-page-break" data-pagebreak="1">${escapeHtml(pbLabel ? `Page ${pbLabel}` : 'Page Break')}</div>`;
           }
+          if (p.startsWith('__IMG__')) {
+            const rest = p.slice(7);
+            const sep = rest.indexOf('__ALT__');
+            const src = sep >= 0 ? rest.slice(0, sep) : rest;
+            const alt = sep >= 0 ? rest.slice(sep + 7) : '';
+            return `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" loading="lazy" />`;
+          }
           return `<p>${formatParagraphText(p)}</p>`;
         }).join('');
         els.readerContent.innerHTML = headingHtml + bodyHtml;
@@ -1266,6 +1538,7 @@
         els.topNextChapterBtn.disabled = clamped >= state.chapters.length - 1;
         applyParagraphTypography();
         applySpotlight(state.spotlight);
+        applyHighlightsToChapter(clamped);
         state.pageBlocks = Array.from(els.readerContent.children);
         state.pageHistory = [];
         els.mainReader.scrollTop = Math.max(0, restoreScrollTop || 0);
@@ -1273,6 +1546,436 @@
         saveProgress();
         if (state.summarySections.length) renderChapterSummary();
       }
+
+      // --- Highlights, Annotations & Dictionary Lookup ---
+      let pendingSelectionText = '';
+      let editingHighlightId = null;
+      let activeNoteColor = 'yellow';
+
+      function highlightsKey(title) {
+        return `strider_highlights_${(title || '').toLowerCase().trim()}`;
+      }
+      function getHighlights(title) {
+        try { return JSON.parse(localStorage.getItem(highlightsKey(title)) || '[]'); } catch { return []; }
+      }
+      function saveHighlights(title, list) {
+        if (!title) return;
+        try { localStorage.setItem(highlightsKey(title), JSON.stringify(list)); } catch {}
+      }
+
+      function renderHighlightsSidebar() {
+        if (!els.highlightsList || !els.highlightsCount) return;
+        if (!state.bookTitle) {
+          els.highlightsCount.textContent = '0';
+          els.highlightsList.innerHTML = '<p class="text-[11px] text-slate-500 italic">Open a book to save highlights.</p>';
+          return;
+        }
+        const list = getHighlights(state.bookTitle);
+        els.highlightsCount.textContent = String(list.length);
+        if (!list.length) {
+          els.highlightsList.innerHTML = '<p class="text-[11px] text-slate-500 italic">Select text while reading to highlight, add a note, or define a word.</p>';
+          return;
+        }
+        const dotMap = { yellow: 'bg-yellow-400', green: 'bg-emerald-400', blue: 'bg-blue-400', pink: 'bg-pink-400' };
+        els.highlightsList.innerHTML = '';
+        list.forEach(hl => {
+          const row = document.createElement('div');
+          row.className = 'p-2 rounded-lg bg-slate-900 border border-slate-800 space-y-1';
+          const top = document.createElement('div');
+          top.className = 'flex items-start justify-between gap-1.5';
+          const jumpBtn = document.createElement('button');
+          jumpBtn.type = 'button';
+          jumpBtn.className = 'flex-1 min-w-0 text-left text-[11px] text-slate-200 hover:text-indigo-300 line-clamp-2';
+          jumpBtn.innerHTML = `<span class="inline-block w-2 h-2 rounded-full ${dotMap[hl.color] || dotMap.yellow} mr-1.5 align-middle"></span>${escapeHtml(hl.text)}`;
+          jumpBtn.addEventListener('click', () => {
+            renderChapter(hl.chapterIdx, 0);
+            setTimeout(() => {
+              const mark = els.readerContent.querySelector(`mark[data-hl-id="${hl.id}"]`);
+              if (mark) mark.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 60);
+            closeSidebar();
+          });
+          const editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.className = 'text-[10px] text-slate-400 hover:text-indigo-300 shrink-0 px-1';
+          editBtn.textContent = 'Edit';
+          editBtn.addEventListener('click', () => openNoteModalForHighlight(hl));
+          top.appendChild(jumpBtn);
+          top.appendChild(editBtn);
+          row.appendChild(top);
+          if (hl.note) {
+            const noteEl = document.createElement('p');
+            noteEl.className = 'text-[10px] text-slate-400 italic pl-3.5';
+            noteEl.textContent = hl.note;
+            row.appendChild(noteEl);
+          }
+          els.highlightsList.appendChild(row);
+        });
+      }
+
+      function applyHighlightsToChapter(chIdx) {
+        if (!state.bookTitle || !els.readerContent) return;
+        const list = getHighlights(state.bookTitle).filter(h => h.chapterIdx === chIdx && h.text);
+        if (!list.length) return;
+        const paras = Array.from(els.readerContent.querySelectorAll('p, h1, h2, h3, blockquote'));
+        list.forEach(hl => {
+          const needle = hl.text.trim();
+          if (!needle) return;
+          for (const p of paras) {
+            const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT, null);
+            let node;
+            let matched = false;
+            while ((node = walker.nextNode())) {
+              const idx = node.nodeValue.indexOf(needle);
+              if (idx !== -1 && !node.parentElement?.closest('mark.sf-hl')) {
+                const range = document.createRange();
+                range.setStart(node, idx);
+                range.setEnd(node, idx + needle.length);
+                const mark = document.createElement('mark');
+                mark.className = `sf-hl sf-hl-${hl.color || 'yellow'}${hl.note ? ' sf-hl-has-note' : ''}`;
+                mark.dataset.hlId = hl.id;
+                mark.title = hl.note ? hl.note : 'Click to edit note or remove highlight';
+                range.surroundContents(mark);
+                matched = true;
+                break;
+              }
+            }
+            if (matched) break;
+          }
+        });
+      }
+
+      function hideSelectionToolbar() {
+        els.selectionToolbar?.classList.add('hidden');
+      }
+
+      function positionSelectionToolbar(rect) {
+        if (!els.selectionToolbar || !rect) return;
+        els.selectionToolbar.classList.remove('hidden');
+        const tw = els.selectionToolbar.offsetWidth || 240;
+        const th = els.selectionToolbar.offsetHeight || 42;
+        const left = Math.max(8, Math.min(window.innerWidth - tw - 8, rect.left + rect.width / 2 - tw / 2));
+        // Always prefer placing below the selection so it stays clear of the phone's native menu above
+        let top = rect.bottom + 12;
+        if (top + th > window.innerHeight - 12) {
+          top = Math.max(8, window.innerHeight - th - 12);
+        }
+        els.selectionToolbar.style.left = `${left}px`;
+        els.selectionToolbar.style.top = `${top}px`;
+      }
+
+      function handleTextSelection() {
+        if (!state.chapters.length) return;
+        const sel = window.getSelection();
+        const text = (sel?.toString() || '').trim();
+        if (!text || text.length < 1 || !els.readerContent.contains(sel.anchorNode)) {
+          hideSelectionToolbar();
+          return;
+        }
+        pendingSelectionText = text.slice(0, 500);
+        const range = sel.getRangeAt(0);
+        positionSelectionToolbar(range.getBoundingClientRect());
+      }
+
+      if (els.mainReader) {
+        els.mainReader.addEventListener('mouseup', () => setTimeout(handleTextSelection, 10));
+        els.mainReader.addEventListener('touchend', () => setTimeout(handleTextSelection, 80));
+        els.mainReader.addEventListener('scroll', hideSelectionToolbar, { passive: true });
+      }
+
+      // On mobile, selection handles fire `selectionchange` instead of `mouseup`/`touchend`
+      let selChangeTimer = null;
+      document.addEventListener('selectionchange', () => {
+        clearTimeout(selChangeTimer);
+        selChangeTimer = setTimeout(handleTextSelection, 180);
+      });
+
+      // Click existing highlight to view/edit/delete note
+      if (els.readerContent) {
+        els.readerContent.addEventListener('click', e => {
+          const mark = e.target.closest('mark.sf-hl');
+          if (!mark) return;
+          e.stopPropagation();
+          const hl = getHighlights(state.bookTitle).find(h => h.id === mark.dataset.hlId);
+          if (hl) openNoteModalForHighlight(hl);
+        });
+      }
+
+      function addHighlight(text, color = 'yellow', note = '') {
+        if (!state.bookTitle || !text) return;
+        const list = getHighlights(state.bookTitle);
+        list.unshift({
+          id: `hl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          chapterIdx: state.currentChapterIdx,
+          text,
+          color,
+          note: note.trim(),
+          createdAt: Date.now()
+        });
+        saveHighlights(state.bookTitle, list);
+        renderHighlightsSidebar();
+        renderChapter(state.currentChapterIdx, els.mainReader.scrollTop);
+        showToast(note.trim() ? 'Note saved' : 'Highlighted');
+      }
+
+      document.querySelectorAll('#selectionToolbar [data-hl-color]').forEach(btn => {
+        btn.addEventListener('click', e => {
+          e.stopPropagation();
+          if (pendingSelectionText) addHighlight(pendingSelectionText, btn.dataset.hlColor, '');
+          window.getSelection()?.removeAllRanges();
+          hideSelectionToolbar();
+        });
+      });
+
+      function setNoteColorUI(color) {
+        activeNoteColor = color || 'yellow';
+        document.querySelectorAll('.note-color-btn').forEach(b => {
+          b.classList.toggle('ring-2', b.dataset.noteColor === activeNoteColor);
+          b.classList.toggle('ring-white', b.dataset.noteColor === activeNoteColor);
+        });
+      }
+      document.querySelectorAll('.note-color-btn').forEach(btn => {
+        btn.addEventListener('click', () => setNoteColorUI(btn.dataset.noteColor));
+      });
+
+      function openNoteModalForNew(text) {
+        editingHighlightId = null;
+        pendingSelectionText = text;
+        els.noteModalTitle.textContent = 'Add Note';
+        els.noteModalQuote.textContent = `"${text}"`;
+        els.noteModalInput.value = '';
+        setNoteColorUI('yellow');
+        els.noteModalDeleteBtn.classList.add('hidden');
+        els.noteModal.classList.remove('hidden');
+        els.noteModalInput.focus();
+      }
+      function openNoteModalForHighlight(hl) {
+        editingHighlightId = hl.id;
+        pendingSelectionText = hl.text;
+        els.noteModalTitle.textContent = 'Edit Highlight / Note';
+        els.noteModalQuote.textContent = `"${hl.text}"`;
+        els.noteModalInput.value = hl.note || '';
+        setNoteColorUI(hl.color || 'yellow');
+        els.noteModalDeleteBtn.classList.remove('hidden');
+        els.noteModal.classList.remove('hidden');
+        els.noteModalInput.focus();
+      }
+      function closeNoteModal() {
+        els.noteModal?.classList.add('hidden');
+      }
+
+      els.selNoteBtn?.addEventListener('click', e => {
+        e.stopPropagation();
+        if (!pendingSelectionText) return;
+        const txt = pendingSelectionText;
+        window.getSelection()?.removeAllRanges();
+        hideSelectionToolbar();
+        openNoteModalForNew(txt);
+      });
+      els.noteModalCloseBtn?.addEventListener('click', closeNoteModal);
+      els.noteModalCancelBtn?.addEventListener('click', closeNoteModal);
+      els.noteModalSaveBtn?.addEventListener('click', () => {
+        const note = els.noteModalInput.value.trim();
+        if (editingHighlightId) {
+          const list = getHighlights(state.bookTitle).map(h =>
+            h.id === editingHighlightId ? { ...h, color: activeNoteColor, note } : h
+          );
+          saveHighlights(state.bookTitle, list);
+          renderHighlightsSidebar();
+          renderChapter(state.currentChapterIdx, els.mainReader.scrollTop);
+          showToast('Highlight updated');
+        } else {
+          addHighlight(pendingSelectionText, activeNoteColor, note);
+        }
+        closeNoteModal();
+      });
+      els.noteModalDeleteBtn?.addEventListener('click', () => {
+        if (!editingHighlightId) return;
+        const list = getHighlights(state.bookTitle).filter(h => h.id !== editingHighlightId);
+        saveHighlights(state.bookTitle, list);
+        renderHighlightsSidebar();
+        renderChapter(state.currentChapterIdx, els.mainReader.scrollTop);
+        showToast('Highlight removed');
+        closeNoteModal();
+      });
+
+      // Dictionary lookup (free api.dictionaryapi.dev)
+      async function lookupDictionaryWord(rawText) {
+        const word = String(rawText || '').trim().split(/\s+/)[0].replace(/^[^A-Za-z'-]+|[^A-Za-z'-]+$/g, '');
+        if (!word) return showToast('Select a single word to define');
+        els.dictWord.textContent = word;
+        els.dictPhonetic.textContent = '';
+        els.dictBody.innerHTML = '<p class="text-slate-400">Looking up definition...</p>';
+        els.dictModal.classList.remove('hidden');
+        try {
+          const resp = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word.toLowerCase())}`);
+          if (!resp.ok) throw new Error('No definition found');
+          const data = await resp.json();
+          const entry = data[0];
+          els.dictPhonetic.textContent = entry.phonetic || (entry.phonetics?.find(p => p.text)?.text || '');
+          const html = (entry.meanings || []).slice(0, 3).map(m => {
+            const defs = (m.definitions || []).slice(0, 2).map(d =>
+              `<li>${escapeHtml(d.definition)}${d.example ? `<div class="text-[11px] text-slate-400 italic mt-0.5">"${escapeHtml(d.example)}"</div>` : ''}</li>`
+            ).join('');
+            return `<div><div class="font-bold text-indigo-300 uppercase text-[10px] tracking-wider mb-1">${escapeHtml(m.partOfSpeech || '')}</div><ul class="list-disc pl-4 space-y-1">${defs}</ul></div>`;
+          }).join('');
+          els.dictBody.innerHTML = html || '<p class="text-slate-400">No definitions available.</p>';
+        } catch {
+          els.dictBody.innerHTML = `<p class="text-slate-400">No dictionary entry found for <strong>${escapeHtml(word)}</strong>.</p>`;
+        }
+      }
+
+      els.selDefineBtn?.addEventListener('click', e => {
+        e.stopPropagation();
+        if (!pendingSelectionText) return;
+        const txt = pendingSelectionText;
+        window.getSelection()?.removeAllRanges();
+        hideSelectionToolbar();
+        lookupDictionaryWord(txt);
+      });
+      els.dictCloseBtn?.addEventListener('click', () => els.dictModal?.classList.add('hidden'));
+      els.dictModal?.addEventListener('click', e => {
+        if (e.target === els.dictModal) els.dictModal.classList.add('hidden');
+      });
+
+      // Book Mentions (Previous / Future X-Ray style search)
+      let mentionsPrevList = [];
+      let mentionsFutureList = [];
+      let mentionsActiveTab = 'prev';
+      let mentionsQuery = '';
+
+      function escapeRegExp(s) {
+        return String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      }
+
+      function buildMentionSnippet(text, matchIdx, matchLen) {
+        const radius = 65;
+        const start = Math.max(0, matchIdx - radius);
+        const end = Math.min(text.length, matchIdx + matchLen + radius);
+        const before = (start > 0 ? '…' : '') + escapeHtml(text.slice(start, matchIdx));
+        const hit = `<mark class="bg-indigo-500/40 text-white rounded px-0.5 font-semibold">${escapeHtml(text.slice(matchIdx, matchIdx + matchLen))}</mark>`;
+        const after = escapeHtml(text.slice(matchIdx + matchLen, end)) + (end < text.length ? '…' : '');
+        return before + hit + after;
+      }
+
+      function renderMentionsList() {
+        if (!els.mentionsBody) return;
+        const list = mentionsActiveTab === 'future' ? mentionsFutureList : mentionsPrevList;
+        els.mentionsTabPrev.textContent = `Previous (${mentionsPrevList.length})`;
+        els.mentionsTabFuture.textContent = `Future (${mentionsFutureList.length})`;
+
+        const prevActive = mentionsActiveTab === 'prev';
+        els.mentionsTabPrev.className = `flex-1 py-1.5 rounded-lg text-[11px] transition ${prevActive ? 'font-bold bg-indigo-600 text-white' : 'font-semibold text-slate-400 hover:text-slate-200'}`;
+        els.mentionsTabFuture.className = `flex-1 py-1.5 rounded-lg text-[11px] transition ${!prevActive ? 'font-bold bg-indigo-600 text-white' : 'font-semibold text-slate-400 hover:text-slate-200'}`;
+
+        if (!list.length) {
+          els.mentionsBody.innerHTML = `<p class="text-slate-400 italic py-4 text-center">${
+            prevActive ? 'No earlier mentions found in this book.' : 'No later mentions found in this book.'
+          }</p>`;
+          return;
+        }
+
+        els.mentionsBody.innerHTML = '';
+        // Group mentions by chapter while preserving bucket order (most recent chapters first for Previous, earliest first for Future)
+        const groups = [];
+        const groupMap = new Map();
+        list.forEach(item => {
+          if (!groupMap.has(item.chapterIdx)) {
+            const g = { chapterIdx: item.chapterIdx, chapterTitle: item.chapterTitle, isCurrent: item.isCurrent, items: [] };
+            groupMap.set(item.chapterIdx, g);
+            groups.push(g);
+          }
+          groupMap.get(item.chapterIdx).items.push(item);
+        });
+
+        groups.forEach(group => {
+          const section = document.createElement('div');
+          section.className = 'space-y-1.5';
+          const header = document.createElement('div');
+          header.className = 'sticky top-0 z-10 flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-slate-900/95 border border-slate-800/80 text-[10px] font-bold text-indigo-300 uppercase tracking-wider backdrop-blur';
+          header.innerHTML = `
+            <span class="truncate">${escapeHtml(group.chapterTitle)}</span>
+            <span class="shrink-0 flex items-center gap-1.5">
+              ${group.isCurrent ? '<span class="text-emerald-400">Current</span>' : ''}
+              <span class="text-slate-400">${group.items.length}</span>
+            </span>
+          `;
+          section.appendChild(header);
+
+          group.items.forEach(item => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'w-full text-left p-2.5 rounded-xl bg-slate-950/70 hover:bg-slate-800/80 border border-slate-800 transition';
+            btn.innerHTML = `<p class="text-[11px] text-slate-300 leading-relaxed">${item.snippet}</p>`;
+            btn.addEventListener('click', () => {
+              els.mentionsModal.classList.add('hidden');
+              renderChapter(item.chapterIdx, 0);
+              setTimeout(() => {
+                const target = els.readerContent.children[item.paraIdx + 1];
+                if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              }, 60);
+            });
+            section.appendChild(btn);
+          });
+
+          els.mentionsBody.appendChild(section);
+        });
+      }
+
+      function openMentionsForText(rawText) {
+        if (!state.chapters.length) return showToast('Open a book first');
+        const cleaned = String(rawText || '').trim().replace(/^[^A-Za-z0-9'-]+|[^A-Za-z0-9'-]+$/g, '');
+        if (!cleaned) return showToast('Select a word or phrase');
+        mentionsQuery = cleaned;
+        mentionsPrevList = [];
+        mentionsFutureList = [];
+
+        const regex = new RegExp(`\\b${escapeRegExp(cleaned)}\\b`, 'i');
+        const curChIdx = state.currentChapterIdx;
+
+        state.chapters.forEach((ch, chIdx) => {
+          (ch.paras || []).forEach((p, pIdx) => {
+            if (!p || p.startsWith('__PB__') || p.startsWith('__IMG__')) return;
+            const m = regex.exec(p);
+            if (!m) return;
+            const entry = {
+              chapterIdx: chIdx,
+              chapterTitle: ch.title || `Chapter ${chIdx + 1}`,
+              paraIdx: pIdx,
+              isCurrent: chIdx === curChIdx,
+              snippet: buildMentionSnippet(p, m.index, m[0].length)
+            };
+            if (chIdx <= curChIdx) {
+              mentionsPrevList.push(entry);
+            } else {
+              mentionsFutureList.push(entry);
+            }
+          });
+        });
+
+        // Show most recent previous mentions first
+        mentionsPrevList.reverse();
+        mentionsActiveTab = 'prev';
+        els.mentionsWord.textContent = `"${cleaned}"`;
+        els.mentionsSubtitle.textContent = `${mentionsPrevList.length} previous · ${mentionsFutureList.length} future mentions`;
+        renderMentionsList();
+        els.mentionsModal.classList.remove('hidden');
+      }
+
+      els.selMentionsBtn?.addEventListener('click', e => {
+        e.stopPropagation();
+        if (!pendingSelectionText) return;
+        const txt = pendingSelectionText;
+        window.getSelection()?.removeAllRanges();
+        hideSelectionToolbar();
+        openMentionsForText(txt);
+      });
+      els.mentionsTabPrev?.addEventListener('click', () => { mentionsActiveTab = 'prev'; renderMentionsList(); });
+      els.mentionsTabFuture?.addEventListener('click', () => { mentionsActiveTab = 'future'; renderMentionsList(); });
+      els.mentionsCloseBtn?.addEventListener('click', () => els.mentionsModal?.classList.add('hidden'));
+      els.mentionsModal?.addEventListener('click', e => {
+        if (e.target === els.mentionsModal) els.mentionsModal.classList.add('hidden');
+      });
 
       // --- Auto-Scroll & Progress HUD ---
       let autoScrollRaf = null;
@@ -2029,3 +2732,4 @@
   </script>
 </body>
 </html>
+```
