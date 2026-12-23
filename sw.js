@@ -1,4 +1,4 @@
-const CACHE_NAME = 'strider-pwa-v4';
+const CACHE_NAME = 'strider-pwa-v5';
 const SHELL_FILES = [
   './',
   './index.html',
