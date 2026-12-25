@@ -1110,6 +1110,16 @@
         cloudPost({ action: 'saveBookmarks', book: state.bookTitle, bookmarks: bm });
         if (showMsg) showToast(`Bookmark saved: ${bm[0].label} - ${pct}%`);
       }
+
+      function hexToRgb(hex) {
+        const clean = String(hex || '').replace('#', '').trim();
+        const full = clean.length === 3
+          ? clean.split('').map(c => c + c).join('')
+          : clean.padEnd(6, '0').slice(0, 6);
+        const num = parseInt(full, 16);
+        if (Number.isNaN(num)) return [226, 232, 240];
+        return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+      }
       function lerpColor(hex1, hex2, t) {
         const [r1, g1, b1] = hexToRgb(hex1);
         const [r2, g2, b2] = hexToRgb(hex2);
@@ -1121,26 +1131,13 @@
 
       function formatParagraphText(text) {
         const useFade = Boolean(state.fadeEnabled);
-        const useBeeline = state.beelineEnabled !== undefined ? Boolean(state.beelineEnabled) : (state.mode === 'beeline');
-        // Aggressiveness controls *which words* are selected for fading (cadence & pattern),
-        // while Fade Visibility controls the minimum opacity floor.
-        const patternMap = {
-          soft:       { period: 7, fadeCount: 1, strongFadeCount: 0 }, // ~14% of words faded
-          medium:     { period: 4, fadeCount: 2, strongFadeCount: 1 }, // ~50% of words faded
-          aggressive: { period: 4, fadeCount: 3, strongFadeCount: 2 }  // ~75% of words faded, 1 bright anchor word
+        const useBeeline = Boolean(state.beelineEnabled);
+        const baseOp = Math.max(0.05, Math.min(0.85, (state.fadeVisibility || 32) / 100));
+        const wordOpacity = (idx) => {
+          if (state.fadeStrength === 'soft') return idx % 2 === 0 ? 1 : Math.min(1, baseOp + 0.18);
+          if (state.fadeStrength === 'aggressive') return baseOp;
+          return idx % 3 === 0 ? 1 : baseOp;
         };
-        const pat = patternMap[state.fadeStrength] || patternMap.medium;
-        const floor = Math.max(0.05, Math.min(0.85, (state.fadeVisibility || 32) / 100));
-        const softOp = Math.min(0.95, Math.max(floor, Math.min(0.75, floor + 0.22)));
-        const strongOp = floor;
-
-        function wordOpacity(wIdx) {
-          if (!useFade) return null;
-          const pos = wIdx % pat.period;
-          if (pos < pat.strongFadeCount) return strongOp;
-          if (pos < pat.fadeCount) return softOp;
-          return 1;
-        }
 
         const SENTENCE_STARTERS = new Set([
           'the','a','an','and','but','or','nor','for','yet','so',
@@ -2253,9 +2250,9 @@
       }
 
       // Mobile side-tap to turn pages (ignores interactive elements & text selection)
+      // Side-tap/click to turn pages (ignores interactive elements & text selection)
       els.mainReader.addEventListener('click', e => {
         if (!state.chapters.length) return;
-        if (window.innerWidth >= 1024) return;
         if (e.target.closest('button, a, input, select, textarea, mark, #chapterNavBottom, #chapterSummariesSection')) return;
         if (window.getSelection && String(window.getSelection()).trim()) return;
         const rect = els.mainReader.getBoundingClientRect();
@@ -2891,6 +2888,31 @@
       applyParagraphTypography();
       syncFadeVisibilitySlider();
       renderSavedLibrary();
+
+      // Keyboard shortcuts (Space = auto-scroll, Left/Right = chapters, / = find)
+      document.addEventListener('keydown', e => {
+        const tag = (e.target?.tagName || '').toLowerCase();
+        if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+        if (e.code === 'Space') {
+          e.preventDefault();
+          toggleAutoScroll();
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          goToPrevChapter();
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          goToNextChapter();
+        } else if (e.key === '/') {
+          e.preventDefault();
+          if (els.findBar && els.findInput) {
+            els.findBar.classList.remove('hidden');
+            els.findInput.focus();
+            els.findInput.select();
+          }
+        }
+      });
 
       // Register Service Worker for native PWA installation on GitHub Pages
       if ('serviceWorker' in navigator && location.protocol === 'https:') {
