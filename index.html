@@ -1510,6 +1510,57 @@
             const wordCount = paras.filter(p => !p.startsWith('__PB__') && !p.startsWith('__IMG__')).join(' ').split(/\s+/).filter(Boolean).length;
             if (wordCount > 5 || hasImages) chapters.push({ title: heading, paras, wordCount });
           }
+
+          // Fallback for single-file EPUBs (e.g. Google Docs / Calibre exports like Paleblood Hunt):
+          // Split the single XHTML file into chapters at each <h1>/<h2> (or <h3>) heading.
+          if (chapters.length === 1 && spineIds.length >= 1) {
+            const firstHref = spineIds.map(id => manifest[id]).find(Boolean);
+            const firstPath = firstHref ? opfDir + firstHref.split('#')[0] : '';
+            const firstEntry = firstPath && (zip.file(decodeURIComponent(firstPath)) || zip.file(firstPath));
+            if (firstEntry) {
+              const singleHtml = await firstEntry.async('string');
+              const singleDoc = new DOMParser().parseFromString(singleHtml, 'text/html');
+              singleDoc.querySelectorAll('script, style').forEach(el => el.remove());
+
+              let splitTag = 'H1';
+              if (singleDoc.querySelectorAll('h1').length < 2) splitTag = 'H2';
+              if (splitTag === 'H2' && singleDoc.querySelectorAll('h2').length < 2) splitTag = 'H3';
+
+              const nodes = Array.from(singleDoc.querySelectorAll('h1, h2, h3, p, blockquote, hr, [epub\\:type="pagebreak"], [role="doc-pagebreak"], .pagebreak'));
+              const splitChapters = [];
+              let cur = null;
+
+              for (const el of nodes) {
+                const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
+                const isSplitHeading = el.tagName === splitTag && txt.length > 0 && txt.length <= 120;
+                if (isSplitHeading) {
+                  if (cur && cur.paras.length) {
+                    cur.wordCount = cur.paras.filter(p => !p.startsWith('__PB__') && !p.startsWith('__IMG__')).join(' ').split(/\s+/).filter(Boolean).length;
+                    if (cur.wordCount > 5) splitChapters.push(cur);
+                  }
+                  cur = { title: normalizeChapterLabel(txt, splitChapters.length), paras: [], wordCount: 0 };
+                  continue;
+                }
+                if (!cur) {
+                  cur = { title: 'Introduction', paras: [], wordCount: 0 };
+                }
+                if (el.tagName === 'HR' || el.getAttribute('role') === 'doc-pagebreak' || (el.getAttribute('epub:type') || '').includes('pagebreak') || el.classList.contains('pagebreak')) {
+                  cur.paras.push('__PB__');
+                  continue;
+                }
+                if (txt) cur.paras.push(txt);
+              }
+              if (cur && cur.paras.length) {
+                cur.wordCount = cur.paras.filter(p => !p.startsWith('__PB__') && !p.startsWith('__IMG__')).join(' ').split(/\s+/).filter(Boolean).length;
+                if (cur.wordCount > 5) splitChapters.push(cur);
+              }
+              if (splitChapters.length > 1) {
+                chapters.length = 0;
+                chapters.push(...splitChapters);
+              }
+            }
+          }
+
           if (!chapters.length) throw new Error('No readable chapters found in EPUB.');
           state.bookTitle = title;
           state.chapters = chapters;
