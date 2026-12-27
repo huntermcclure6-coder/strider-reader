@@ -1756,16 +1756,6 @@
       }
 
       // --- EPUB Loading (JSZip) ---
-      function normalizeChapterLabel(raw, fallbackIdx) {
-        let heading = String(raw || '').replace(/\s+/g, ' ').trim();
-        if (!heading) return `Section ${fallbackIdx + 1}`;
-        if (/^\d+$/.test(heading)) return `Chapter ${heading}`;
-        if (/^[A-Z0-9\s:.-]+$/.test(heading) && heading.length <= 40) {
-          heading = heading.toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
-        }
-        return heading;
-      }
-
       function extractTocMap(zip, doc, opfDir) {
         const tocByHref = {};
         const norm = p => decodeURIComponent(String(p || '').split('#')[0]).replace(/^\.\//, '').toLowerCase();
@@ -1815,6 +1805,7 @@
       async function buildMetadataChapterMap(zip, doc, opfDir) {
         const { tocByHref, norm } = extractTocMap(zip, doc, opfDir);
         const map = new Map();
+        const orderedEntries = [];
 
         if (tocByHref.__navEntry) {
           const navXml = await tocByHref.__navEntry.async('string');
@@ -1823,8 +1814,9 @@
             const href = a.getAttribute('href');
             const label = (a.textContent || '').replace(/\s+/g, ' ').trim();
             if (href && label) {
-              const key = norm(tocByHref.__navDir + href);
-              if (!map.has(key)) map.set(key, label);
+              const fullPath = norm(tocByHref.__navDir + href);
+              if (!map.has(fullPath)) map.set(fullPath, label);
+              orderedEntries.push({ path: fullPath, label });
             }
           });
         }
@@ -1836,51 +1828,21 @@
             const label = (np.querySelector('navLabel > text')?.textContent || '').replace(/\s+/g, ' ').trim();
             const src = np.querySelector('content')?.getAttribute('src');
             if (src && label) {
-              const key = norm(tocByHref.__ncxDir + src);
-              if (!map.has(key)) map.set(key, label);
+              const fullPath = norm(tocByHref.__ncxDir + src);
+              if (!map.has(fullPath)) map.set(fullPath, label);
+              orderedEntries.push({ path: fullPath, label });
             }
           });
         }
 
         Object.entries(tocByHref).forEach(([k, v]) => {
-          if (!k.startsWith('__') && !map.has(k)) map.set(k, v);
+          if (!k.startsWith('__') && !map.has(k)) {
+            map.set(k, v);
+            orderedEntries.push({ path: k, label: v });
+          }
         });
 
-        return { map, norm };
-      }
-
-      function extractChapterHeading(parsed, fallbackIdx, metaTitle = '', bookTitle = '') {
-        const cleanNorm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-        const cleanBook = cleanNorm(bookTitle);
-        const isBookTitle = s => {
-          const n = cleanNorm(s);
-          if (!n) return true;
-          if (/^(untitled|chapter|section|part|xhtml|html|index|split|calibre|cover|title\s*page|copyright|table\s*of\s*contents|toc)$/i.test(n)) return true;
-          if (!cleanBook) return false;
-          return n === cleanBook || n.startsWith(cleanBook + ' ') || cleanBook.startsWith(n + ' ') || n.includes(cleanBook);
-        };
-
-        if (metaTitle && !isBookTitle(metaTitle)) {
-          return normalizeChapterLabel(metaTitle, fallbackIdx);
-        }
-
-        const headingEl = parsed.querySelector('h1, h2, h3, [role="heading"], .chapter-title, .title');
-        let heading = (headingEl?.textContent || '').replace(/\s+/g, ' ').trim();
-        if (isBookTitle(heading)) heading = '';
-
-        if (!heading) {
-          const firstPara = (parsed.querySelector('p')?.textContent || '').replace(/\s+/g, ' ').trim();
-          if (/^(prologue|epilogue|interlude|introduction|foreword|afterword|chapter\s+\d+|ch\.?\s*\d+)/i.test(firstPara) && firstPara.length <= 80 && !isBookTitle(firstPara)) {
-            heading = firstPara;
-          }
-        }
-        if (!heading) {
-          const docTitle = (parsed.querySelector('title')?.textContent || '').replace(/\s+/g, ' ').trim();
-          if (docTitle && !isBookTitle(docTitle)) {
-            heading = docTitle;
-          }
-        }
-        return normalizeChapterLabel(heading, fallbackIdx);
+        return { map, orderedEntries, norm };
       }
 
       async function loadEpubArrayBuffer(buffer, fallbackTitle = 'Book') {
@@ -1899,7 +1861,7 @@
           doc.querySelectorAll('manifest > item').forEach(it => {
             manifest[it.getAttribute('id')] = it.getAttribute('href');
           });
-          const { map: tocMap, norm: normHref } = await buildMetadataChapterMap(zip, doc, opfDir);
+          const { map: tocMap, orderedEntries: tocEntries, norm: normHref } = await buildMetadataChapterMap(zip, doc, opfDir);
           const resolveZipPath = (baseDir, relPath) => {
             const parts = (baseDir + String(relPath || '').split('#')[0]).split('/');
             const out = [];
@@ -1927,6 +1889,7 @@
             return dataUrl;
           };
           const spineIds = Array.from(doc.querySelectorAll('spine > itemref')).map(r => r.getAttribute('idref'));
+          const hasToc = tocEntries.length > 0;
           const chapters = [];
           for (let i = 0; i < spineIds.length; i++) {
             const href = manifest[spineIds[i]];
@@ -1938,8 +1901,11 @@
             const html = await entry.async('string');
             const parsed = new DOMParser().parseFromString(html, 'text/html');
             parsed.querySelectorAll('script, style').forEach(el => el.remove());
-            const metaTitle = tocMap.get(normHref(fullPath)) || '';
-            const heading = extractChapterHeading(parsed, chapters.length, metaTitle, title);
+            const normFullPath = normHref(fullPath);
+            const metaTitle = (tocMap.get(normFullPath) || '').replace(/\s+/g, ' ').trim();
+            const headingEl = parsed.querySelector('h1, h2, h3, [role="heading"], .chapter-title, .title');
+            const fallbackHeading = (headingEl?.textContent || parsed.querySelector('title')?.textContent || '').replace(/\s+/g, ' ').trim();
+            const heading = hasToc ? metaTitle : fallbackHeading;
             const normHeading = heading.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
             const blocks = Array.from(parsed.querySelectorAll('p, h1, h2, h3, blockquote, hr, img, [epub\\:type="pagebreak"], [role="doc-pagebreak"], .pagebreak'));
             const paras = [];
@@ -1973,56 +1939,19 @@
             }
             const hasImages = paras.some(p => p.startsWith('__IMG__'));
             const wordCount = paras.filter(p => !p.startsWith('__PB__') && !p.startsWith('__IMG__')).join(' ').split(/\s+/).filter(Boolean).length;
-            if (wordCount > 5 || hasImages) chapters.push({ title: heading, paras, wordCount });
-          }
+            if (wordCount <= 5 && !hasImages) continue;
 
-          // Fallback for single-file EPUBs: split at <h1>/<h2> (or <h3>) headings.
-          if (chapters.length === 1 && spineIds.length >= 1) {
-            const firstHref = spineIds.map(id => manifest[id]).find(Boolean);
-            const firstPath = firstHref ? opfDir + firstHref.split('#')[0] : '';
-            const firstEntry = firstPath && (zip.file(decodeURIComponent(firstPath)) || zip.file(firstPath));
-            if (firstEntry) {
-              const singleHtml = await firstEntry.async('string');
-              const singleDoc = new DOMParser().parseFromString(singleHtml, 'text/html');
-              singleDoc.querySelectorAll('script, style').forEach(el => el.remove());
-
-              let splitTag = 'H1';
-              if (singleDoc.querySelectorAll('h1').length < 2) splitTag = 'H2';
-              if (splitTag === 'H2' && singleDoc.querySelectorAll('h2').length < 2) splitTag = 'H3';
-
-              const nodes = Array.from(singleDoc.querySelectorAll('h1, h2, h3, p, blockquote, hr, [epub\\:type="pagebreak"], [role="doc-pagebreak"], .pagebreak'));
-              const splitChapters = [];
-              let cur = null;
-
-              for (const el of nodes) {
-                const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
-                const isSplitHeading = el.tagName === splitTag && txt.length > 0 && txt.length <= 120;
-                if (isSplitHeading) {
-                  if (cur && cur.paras.length) {
-                    cur.wordCount = cur.paras.filter(p => !p.startsWith('__PB__') && !p.startsWith('__IMG__')).join(' ').split(/\s+/).filter(Boolean).length;
-                    if (cur.wordCount > 5) splitChapters.push(cur);
-                  }
-                  cur = { title: normalizeChapterLabel(txt, splitChapters.length), paras: [], wordCount: 0 };
-                  continue;
-                }
-                if (!cur) {
-                  cur = { title: 'Introduction', paras: [], wordCount: 0 };
-                }
-                if (el.tagName === 'HR' || el.getAttribute('role') === 'doc-pagebreak' || (el.getAttribute('epub:type') || '').includes('pagebreak') || el.classList.contains('pagebreak')) {
-                  cur.paras.push('__PB__');
-                  continue;
-                }
-                if (txt) cur.paras.push(txt);
+            if (hasToc && !heading) {
+              if (chapters.length > 0) {
+                const prev = chapters[chapters.length - 1];
+                if (prev.paras.length && paras.length) prev.paras.push('__PB__');
+                prev.paras.push(...paras);
+                prev.wordCount += wordCount;
               }
-              if (cur && cur.paras.length) {
-                cur.wordCount = cur.paras.filter(p => !p.startsWith('__PB__') && !p.startsWith('__IMG__')).join(' ').split(/\s+/).filter(Boolean).length;
-                if (cur.wordCount > 5) splitChapters.push(cur);
-              }
-              if (splitChapters.length > 1) {
-                chapters.length = 0;
-                chapters.push(...splitChapters);
-              }
+              continue;
             }
+
+            chapters.push({ title: heading || title, paras, wordCount });
           }
 
           if (!chapters.length) throw new Error('No readable chapters found in EPUB.');
