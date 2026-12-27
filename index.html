@@ -30,7 +30,7 @@
       background-color: var(--reader-bg);
       color: var(--reader-text);
       scroll-padding-top: 24px;
-      touch-action: none;
+      touch-action: pan-y;
     }
     #readerContent {
       line-height: 1.75;
@@ -62,6 +62,27 @@
       color: #64748b;
       letter-spacing: 0.08em;
       text-transform: uppercase;
+    }
+    /* Edge Clip Indicators (subtle fade + ellipsis when content continues) */
+    .sf-edge-mask {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transition: opacity 0.18s ease;
+    }
+    .sf-edge-mask.sf-edge-visible {
+      opacity: 1;
+    }
+    .sf-edge-ellipsis {
+      font-size: 11px;
+      letter-spacing: 0.22em;
+      line-height: 1;
+      color: var(--reader-muted);
+      user-select: none;
+      padding: 2px 10px;
+      border-radius: 9999px;
+      background: color-mix(in srgb, var(--reader-bg) 82%, transparent);
     }
     /* Spotlight / Paragraph Focus Mode */
     .spotlight-active p,
@@ -432,8 +453,12 @@
 
     <!-- Scrollable Reader Pane -->
     <div id="readerFrame" class="relative flex-1 min-h-0 flex flex-col overflow-hidden">
-      <div id="pageTopMask" class="pointer-events-none absolute top-0 left-0 right-0 z-10" style="height: 24px; background: var(--reader-bg);"></div>
-      <div id="pageBottomMask" class="pointer-events-none absolute bottom-0 left-0 right-0 z-10" style="height: 24px; background: var(--reader-bg);"></div>
+      <div id="pageTopMask" class="sf-edge-mask pointer-events-none absolute top-0 left-0 right-0 z-10" style="height: 24px; background: linear-gradient(to bottom, var(--reader-bg) 55%, transparent 100%);">
+        <span class="sf-edge-ellipsis">•••</span>
+      </div>
+      <div id="pageBottomMask" class="sf-edge-mask pointer-events-none absolute bottom-0 left-0 right-0 z-10" style="height: 24px; background: linear-gradient(to top, var(--reader-bg) 55%, transparent 100%);">
+        <span class="sf-edge-ellipsis">•••</span>
+      </div>
       <main id="mainReader" class="flex-1 overflow-y-auto px-4 sm:px-8 py-6">
         <div id="readerWrapper" class="mx-auto transition-all" style="max-width: 720px; padding-left: 16px; padding-right: 16px;">
           <div id="readerContent">
@@ -984,6 +1009,7 @@
               els.readerContent.innerHTML = '<div class="text-center py-20 space-y-2"><p class="text-sm text-slate-400">Book removed. Open another EPUB to read.</p></div>';
             }
             renderSavedLibrary();
+            updateEdgeMasks();
             showToast(`Removed "${title}"`);
           };
         } catch {}
@@ -2026,6 +2052,7 @@
         state.pageBlocks = Array.from(els.readerContent.children);
         state.pageHistory = [];
         els.mainReader.scrollTop = Math.max(0, restoreScrollTop || 0);
+        updateEdgeMasks();
         updateProgressHud();
         saveProgress();
         saveSingleBookmark(clamped, els.mainReader.scrollTop, false);
@@ -2553,6 +2580,17 @@
         });
       }
 
+      function updateEdgeMasks() {
+        if (!els.mainReader) return;
+        const hasBook = state.chapters.length > 0;
+        const scrollTop = els.mainReader.scrollTop;
+        const maxScroll = Math.max(0, els.mainReader.scrollHeight - els.mainReader.clientHeight);
+        const showTop = hasBook && maxScroll > 4 && scrollTop > 4;
+        const showBottom = hasBook && maxScroll > 4 && scrollTop < maxScroll - 4;
+        els.pageTopMask?.classList.toggle('sf-edge-visible', showTop);
+        els.pageBottomMask?.classList.toggle('sf-edge-visible', showBottom);
+      }
+
       function updateProgressHud() {
         if (!state.chapters.length || !els.progressHudBtn || !els.mainReader) return;
         const maxScroll = Math.max(1, els.mainReader.scrollHeight - els.mainReader.clientHeight);
@@ -2587,6 +2625,7 @@
       if (els.mainReader) {
         els.mainReader.addEventListener('scroll', () => {
           clearPageClip();
+          updateEdgeMasks();
           updateProgressHud();
           saveProgress();
         }, { passive: true });
@@ -2652,6 +2691,7 @@
             el.classList.add('sf-page-hidden');
           }
         });
+        updateEdgeMasks();
       }
 
       els.mainReader.addEventListener('click', e => {
@@ -2686,25 +2726,14 @@
         if (window.getSelection && String(window.getSelection()).trim()) return;
         const dx = e.changedTouches[0].screenX - swipeStartX;
         const dy = e.changedTouches[0].screenY - swipeStartY;
-        const threshold = 50;
+        const threshold = 70;
 
-        // Pick whichever axis moved more so D01 single-click vertical swipes turn 1 page
-        if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > threshold) {
-          if (dy < 0) triggerPageTurn(1);  // D01 single-click down/next swipes UP
-          else triggerPageTurn(-1);        // D01 single-click up/prev swipes DOWN
-        } else if (Math.abs(dx) > threshold) {
+        // Horizontal swipes turn pages; vertical drags are left to native scrolling
+        if (Math.abs(dx) > threshold && Math.abs(dx) > Math.abs(dy) * 1.4) {
           if (dx < 0) triggerPageTurn(1);
           else triggerPageTurn(-1);
         }
       }, { passive: true });
-
-      // Fallback if the browser maps the D01 swipe to a mouse wheel event
-      els.mainReader.addEventListener('wheel', e => {
-        if (!state.chapters.length) return;
-        if (Math.abs(e.deltaY) < 10) return;
-        e.preventDefault();
-        triggerPageTurn(e.deltaY > 0 ? 1 : -1);
-      }, { passive: false });
 
       function goToPrevChapter() {
         if (state.chapters.length && state.currentChapterIdx > 0) {
@@ -2879,6 +2908,7 @@
       els.fontSizeSlider.addEventListener('input', e => {
         els.readerContent.style.fontSize = `${e.target.value}px`;
         els.fontSizeVal.textContent = `${e.target.value}px`;
+        updateEdgeMasks();
       });
       els.widthSlider.addEventListener('input', e => {
         els.readerWrapper.style.maxWidth = `${e.target.value}px`;
@@ -2917,7 +2947,7 @@
         if (els.topPaddingVal) els.topPaddingVal.textContent = `${state.topPadding}px`;
         const applyTopMargin = v => {
           state.topPadding = v;
-          if (els.pageTopMask) els.pageTopMask.style.height = `${v}px`;
+          if (els.pageTopMask) els.pageTopMask.style.height = `${Math.max(18, v)}px`;
           els.mainReader.style.paddingTop = `${v}px`;
           els.mainReader.style.scrollPaddingTop = `${v}px`;
           if (els.topPaddingVal) els.topPaddingVal.textContent = `${v}px`;
@@ -2936,7 +2966,7 @@
         if (els.bottomPaddingVal) els.bottomPaddingVal.textContent = `${state.bottomPadding}px`;
         const applyBottomMargin = v => {
           state.bottomPadding = v;
-          if (els.pageBottomMask) els.pageBottomMask.style.height = `${v}px`;
+          if (els.pageBottomMask) els.pageBottomMask.style.height = `${Math.max(18, v)}px`;
           els.mainReader.style.paddingBottom = `${v}px`;
           els.mainReader.style.scrollPaddingBottom = `${v}px`;
           if (els.bottomPaddingVal) els.bottomPaddingVal.textContent = `${v}px`;
@@ -2971,6 +3001,7 @@
         if (els.alignJustifyBtn) {
           els.alignJustifyBtn.className = `px-2.5 py-1 rounded-lg text-[10px] font-bold transition ${isJustify ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300 border border-slate-700'}`;
         }
+        updateEdgeMasks();
       }
       if (els.lineHeightSlider) {
         els.lineHeightSlider.addEventListener('input', e => {
@@ -3303,6 +3334,7 @@
       // Init
       applyParagraphTypography();
       syncFadeVisibilitySlider();
+      updateEdgeMasks();
       renderSavedLibrary();
       fetchCurrentlyReadingFromCloud();
       // Auto-load your Audiobookshelf "Books" library on startup
