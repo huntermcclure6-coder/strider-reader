@@ -29,6 +29,7 @@
       background-color: var(--reader-bg);
       color: var(--reader-text);
       scroll-padding-top: 24px;
+      touch-action: none;
     }
     #readerContent {
       line-height: 1.75;
@@ -2735,20 +2736,45 @@
 
       let swipeStartX = 0;
       let swipeStartY = 0;
+      let lastPageTurnAt = 0;
+      const PAGE_TURN_COOLDOWN_MS = 260;
+
+      function triggerPageTurn(dir) {
+        const now = Date.now();
+        if (now - lastPageTurnAt < PAGE_TURN_COOLDOWN_MS) return;
+        lastPageTurnAt = now;
+        stepPage(dir);
+      }
+
       els.mainReader.addEventListener('touchstart', e => {
         if (e.touches.length !== 1) return;
-        swipeStartX = e.touches[0].clientX;
-        swipeStartY = e.touches[0].clientY;
+        swipeStartX = e.touches[0].screenX;
+        swipeStartY = e.touches[0].screenY;
       }, { passive: true });
       els.mainReader.addEventListener('touchend', e => {
         if (!state.chapters.length || e.changedTouches.length !== 1) return;
         if (window.getSelection && String(window.getSelection()).trim()) return;
-        const dx = e.changedTouches[0].clientX - swipeStartX;
-        const dy = e.changedTouches[0].clientY - swipeStartY;
-        if (Math.abs(dx) > 65 && Math.abs(dx) > Math.abs(dy) * 1.8) {
-          stepPage(dx < 0 ? 1 : -1);
+        const dx = e.changedTouches[0].screenX - swipeStartX;
+        const dy = e.changedTouches[0].screenY - swipeStartY;
+        const threshold = 50;
+
+        // Pick whichever axis moved more so D01 single-click vertical swipes turn 1 page
+        if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > threshold) {
+          if (dy < 0) triggerPageTurn(1);  // D01 single-click down/next swipes UP
+          else triggerPageTurn(-1);        // D01 single-click up/prev swipes DOWN
+        } else if (Math.abs(dx) > threshold) {
+          if (dx < 0) triggerPageTurn(1);
+          else triggerPageTurn(-1);
         }
       }, { passive: true });
+
+      // Fallback if the browser maps the D01 swipe to a mouse wheel event
+      els.mainReader.addEventListener('wheel', e => {
+        if (!state.chapters.length) return;
+        if (Math.abs(e.deltaY) < 10) return;
+        e.preventDefault();
+        triggerPageTurn(e.deltaY > 0 ? 1 : -1);
+      }, { passive: false });
 
       function goToPrevChapter() {
         if (state.chapters.length && state.currentChapterIdx > 0) {
