@@ -440,21 +440,18 @@
               </div>
               <!-- Cross-Device Currently Reading Section -->
               <div id="currentlyReadingWrap" class="text-left max-w-lg mx-auto bg-slate-900/70 border border-slate-800 rounded-2xl p-4 space-y-3">
-                <div class="flex items-center justify-between">
-                  <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-300">Currently Reading</h3>
-                  <span id="currentlyReadingStatus" class="text-[10px] text-slate-400">Synced across devices</span>
+                <div class="flex items-center justify-between gap-2">
+                  <h3 id="currentlyReadingHeading" class="text-xs font-bold uppercase tracking-wider text-indigo-300">Currently Reading</h3>
+                  <div class="flex items-center gap-2">
+                    <button id="toggleCompletedViewBtn" type="button" class="text-[10px] font-semibold text-indigo-400 hover:text-indigo-300">Completed (0)</button>
+                    <span id="currentlyReadingStatus" class="text-[10px] text-slate-400">Synced across devices</span>
+                  </div>
                 </div>
                 <div id="currentlyReadingList" class="space-y-2">
                   <p class="text-xs text-slate-500 italic">Checking Google Sheet for active books...</p>
                 </div>
               </div>
             </div>
-          </div>
-
-          <!-- Bottom Chapter Nav -->
-          <div id="chapterNavBottom" class="hidden mt-8 pt-4 border-t border-slate-800/70 flex items-center justify-between gap-2">
-            <button id="prevChapterBtn" type="button" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-bold text-slate-200 transition">← Previous</button>
-            <button id="nextChapterBtn" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-xs font-bold text-white transition">Next Chapter →</button>
           </div>
         </div>
       </main>
@@ -641,8 +638,12 @@
         savedLibraryList: document.getElementById('savedLibraryList'),
         savedLibraryCount: document.getElementById('savedLibraryCount'),
         sidebarCurrentlyReadingList: document.getElementById('sidebarCurrentlyReadingList'),
+        sidebarCurrentlyReadingHeading: document.getElementById('sidebarCurrentlyReadingHeading'),
+        sidebarToggleCompletedBtn: document.getElementById('sidebarToggleCompletedBtn'),
         refreshCurrentlyReadingBtn: document.getElementById('refreshCurrentlyReadingBtn'),
         currentlyReadingWrap: document.getElementById('currentlyReadingWrap'),
+        currentlyReadingHeading: document.getElementById('currentlyReadingHeading'),
+        toggleCompletedViewBtn: document.getElementById('toggleCompletedViewBtn'),
         currentlyReadingStatus: document.getElementById('currentlyReadingStatus'),
         currentlyReadingList: document.getElementById('currentlyReadingList'),
         addBookmarkBtn: document.getElementById('addBookmarkBtn'),
@@ -1098,7 +1099,7 @@
       // --- Cross-Device Currently Reading & Completed Books ---
       state.cloudProgressMap = {};
       state.cloudCompletedMap = {};
-
+      state.showCompletedBooks = false;
       async function getLocalBooksMap() {
         const map = {};
         try {
@@ -1153,70 +1154,174 @@
         showToast(completed ? `Marked "${bookTitle}" complete ✓` : `Restored "${bookTitle}"`);
       }
 
+      async function deleteBookFromCloud(bookTitle) {
+        const key = String(bookTitle || '').toLowerCase().trim();
+        if (!key) return;
+        delete state.cloudProgressMap[key];
+        delete state.cloudCompletedMap[key];
+        localStorage.setItem('strider_cloud_progress_cache', JSON.stringify(state.cloudProgressMap));
+        localStorage.setItem('strider_cloud_completed_cache', JSON.stringify(state.cloudCompletedMap));
+        localStorage.removeItem(progressKey(bookTitle));
+        await renderCurrentlyReading();
+        await cloudPost({ action: 'deleteBook', book: bookTitle });
+        showToast(`Deleted "${bookTitle}" from list`);
+      }
+
       async function renderCurrentlyReading() {
         const localMap = await getLocalBooksMap();
+        const completedKeys = Object.keys(state.cloudCompletedMap || {});
+        const completedCount = completedKeys.length;
+
+        if (els.toggleCompletedViewBtn) {
+          els.toggleCompletedViewBtn.textContent = state.showCompletedBooks
+            ? '← Active'
+            : `Completed (${completedCount})`;
+        }
+        if (els.sidebarToggleCompletedBtn) {
+          els.sidebarToggleCompletedBtn.textContent = state.showCompletedBooks
+            ? 'Active'
+            : `Done (${completedCount})`;
+        }
+        if (els.currentlyReadingHeading) {
+          els.currentlyReadingHeading.textContent = state.showCompletedBooks ? 'Completed Books' : 'Currently Reading';
+        }
+        if (els.sidebarCurrentlyReadingHeading) {
+          els.sidebarCurrentlyReadingHeading.textContent = state.showCompletedBooks ? 'Completed' : 'Currently Reading';
+        }
+
         const active = Object.entries(state.cloudProgressMap || {})
           .filter(([key]) => !state.cloudCompletedMap?.[key])
           .map(([key, info]) => ({ key, ...info, localBook: localMap[key] || null }))
           .sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0));
 
+        const completed = completedKeys
+          .map(key => {
+            const cInfo = state.cloudCompletedMap[key] || {};
+            const pInfo = state.cloudProgressMap?.[key] || {};
+            return { key, ...pInfo, ...cInfo, book: cInfo.book || pInfo.book || key, localBook: localMap[key] || null };
+          })
+          .sort((a, b) => new Date(b.completedAt || 0) - new Date(a.completedAt || 0));
+
+        const items = state.showCompletedBooks ? completed : active;
+
         const renderTarget = (container, compact = false) => {
           if (!container) return;
-          if (!active.length) {
-            container.innerHTML = `<p class="text-[11px] text-slate-500 italic">No active books yet. Open an EPUB to start tracking.</p>`;
+          if (!items.length) {
+            container.innerHTML = `<p class="text-[11px] text-slate-500 italic">${
+              state.showCompletedBooks
+                ? 'No completed books yet.'
+                : 'No active books yet. Open an EPUB to start tracking.'
+            }</p>`;
             return;
           }
           container.innerHTML = '';
-          active.forEach(item => {
+          items.forEach(item => {
             const title = item.book || item.key;
             const pct = Number(item.pct) || 0;
             const chLabel = item.chapterTitle
               ? item.chapterTitle
-              : (item.totalChapters ? `Ch ${item.chapterIdx + 1}/${item.totalChapters}` : `Ch ${item.chapterIdx + 1}`);
+              : (item.totalChapters ? `Ch ${(item.chapterIdx || 0) + 1}/${item.totalChapters}` : `Ch ${(item.chapterIdx || 0) + 1}`);
             const row = document.createElement('div');
             row.className = compact
               ? 'p-2 rounded-lg bg-slate-900 border border-slate-800 space-y-1'
               : 'p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2';
 
             const top = document.createElement('div');
-            top.className = 'flex items-center justify-between gap-2';
+            top.className = 'flex items-center justify-between gap-1.5';
 
             const openBtn = document.createElement('button');
             openBtn.type = 'button';
             openBtn.className = 'flex-1 min-w-0 text-left';
             openBtn.innerHTML = `
               <div class="${compact ? 'text-[11px]' : 'text-xs'} font-bold text-slate-100 truncate hover:text-indigo-300">${escapeHtml(title)}</div>
-              <div class="text-[10px] text-slate-400 truncate">${escapeHtml(chLabel)} · ${pct}%${item.localBook ? '' : ' · (Open EPUB on this device)'}</div>
+              <div class="text-[10px] text-slate-400 truncate">${
+                state.showCompletedBooks
+                  ? `Completed${item.pct ? ` · ${pct}%` : ''}`
+                  : `${escapeHtml(chLabel)} · ${pct}%${item.localBook ? '' : ' · (Tap to fetch & resume)'}`
+              }</div>
             `;
-            openBtn.addEventListener('click', () => {
+            openBtn.addEventListener('click', async () => {
               if (item.localBook) {
                 loadEpubArrayBuffer(item.localBook.buffer, item.localBook.title);
                 closeSidebar();
+                return;
+              }
+              const normTitle = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+              const targetTitle = normTitle(title);
+              const findServerMatch = () => {
+                if (!state.serverViewingBooks || !Array.isArray(state.serverItems)) return null;
+                return (
+                  state.serverItems.find(si => normTitle(si.media?.metadata?.title || si.name || '') === targetTitle) ||
+                  state.serverItems.find(si => {
+                    const candidate = normTitle(si.media?.metadata?.title || si.name || '');
+                    return candidate && targetTitle && (candidate.includes(targetTitle) || targetTitle.includes(candidate));
+                  })
+                );
+              };
+
+              let serverMatch = findServerMatch();
+              if (!serverMatch) {
+                showToast(`Searching server for "${title}"...`);
+                await loadServerLibrary(els.serverLibIdInput?.value.trim() || '', true);
+                serverMatch = findServerMatch();
+              }
+              if (serverMatch) {
+                await openServerBook(serverMatch);
               } else {
-                showToast(`Open "${title}" from Server or EPUB file to read here`);
+                showToast(`"${title}" not found on server — open an EPUB file to read here`);
                 openSidebar();
               }
             });
 
-            const doneBtn = document.createElement('button');
-            doneBtn.type = 'button';
-            doneBtn.className = 'shrink-0 px-2 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 text-[10px] font-bold transition';
-            doneBtn.title = 'Mark book complete (hides from list & saves to Completed tab in Sheet)';
-            doneBtn.textContent = compact ? '✓' : 'Complete';
-            doneBtn.addEventListener('click', e => {
+            const actions = document.createElement('div');
+            actions.className = 'shrink-0 flex items-center gap-1';
+
+            if (state.showCompletedBooks) {
+              const restoreBtn = document.createElement('button');
+              restoreBtn.type = 'button';
+              restoreBtn.className = 'px-2 py-1 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/35 text-indigo-300 text-[10px] font-bold transition';
+              restoreBtn.title = 'Move back to Currently Reading';
+              restoreBtn.textContent = compact ? '↩' : 'Restore';
+              restoreBtn.addEventListener('click', e => {
+                e.stopPropagation();
+                markBookCompleted(title, false);
+              });
+              actions.appendChild(restoreBtn);
+            } else {
+              const doneBtn = document.createElement('button');
+              doneBtn.type = 'button';
+              doneBtn.className = 'px-2 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 text-[10px] font-bold transition';
+              doneBtn.title = 'Mark book complete (moves to Completed list)';
+              doneBtn.textContent = compact ? '✓' : 'Complete';
+              doneBtn.addEventListener('click', e => {
+                e.stopPropagation();
+                markBookCompleted(title, true);
+              });
+              actions.appendChild(doneBtn);
+            }
+
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'px-1.5 py-1 rounded-lg bg-rose-600/15 hover:bg-rose-600/35 text-rose-300 text-[10px] font-bold transition';
+            delBtn.title = 'Delete entry from Google Sheet';
+            delBtn.textContent = '×';
+            delBtn.addEventListener('click', e => {
               e.stopPropagation();
-              markBookCompleted(title, true);
+              deleteBookFromCloud(title);
             });
+            actions.appendChild(delBtn);
 
             top.appendChild(openBtn);
-            top.appendChild(doneBtn);
-
-            const bar = document.createElement('div');
-            bar.className = 'w-full h-1.5 bg-slate-800 rounded-full overflow-hidden';
-            bar.innerHTML = `<div class="h-full bg-indigo-500 rounded-full" style="width:${Math.min(100, Math.max(0, pct))}%"></div>`;
-
+            top.appendChild(actions);
             row.appendChild(top);
-            row.appendChild(bar);
+
+            if (!state.showCompletedBooks) {
+              const bar = document.createElement('div');
+              bar.className = 'w-full h-1.5 bg-slate-800 rounded-full overflow-hidden';
+              bar.innerHTML = `<div class="h-full bg-indigo-500 rounded-full" style="width:${Math.min(100, Math.max(0, pct))}%"></div>`;
+              row.appendChild(bar);
+            }
+
             container.appendChild(row);
           });
         };
@@ -1224,6 +1329,13 @@
         renderTarget(els.currentlyReadingList, false);
         renderTarget(els.sidebarCurrentlyReadingList, true);
       }
+
+      [els.toggleCompletedViewBtn, els.sidebarToggleCompletedBtn].forEach(btn => {
+        btn?.addEventListener('click', () => {
+          state.showCompletedBooks = !state.showCompletedBooks;
+          renderCurrentlyReading();
+        });
+      });
 
       if (els.refreshCurrentlyReadingBtn) {
         els.refreshCurrentlyReadingBtn.addEventListener('click', () => fetchCurrentlyReadingFromCloud());
@@ -1241,19 +1353,34 @@
       if (els.saveCloudSyncUrlBtn) {
         els.saveCloudSyncUrlBtn.addEventListener('click', async () => {
           const val = (els.cloudSyncUrlInput?.value || '').trim();
-          localStorage.setItem('strider_cloud_sync_url', val);
-          setCloudSyncStatus(val ? 'URL saved ✓' : 'Using default URL');
-          showToast(val ? 'Cloud Sync URL saved' : 'Reset to default Sync URL');
+          if (val) localStorage.setItem('strider_cloud_sync_url', val);
+          else localStorage.removeItem('strider_cloud_sync_url');
+          els.cloudSyncSettingsPanel?.classList.add('hidden');
+          showToast('Cloud sync URL saved');
           if (state.bookTitle) await pullBookFromCloud(state.bookTitle);
+          await fetchCurrentlyReadingFromCloud();
         });
       }
       if (els.cloudSyncNowBtn) {
         els.cloudSyncNowBtn.addEventListener('click', async () => {
-          if (!getCloudSyncUrl()) return showToast('Enter a Sheet Web App URL first');
-          if (!state.bookTitle) return showToast('Open a book first');
-          const ok = await pullBookFromCloud(state.bookTitle);
-          showToast(ok ? 'Cloud sync complete' : 'Sync failed — check Apps Script deployment');
+          if (state.bookTitle) await pullBookFromCloud(state.bookTitle);
+          await fetchCurrentlyReadingFromCloud();
         });
+      }
+
+      function getWordWeightedBookPct(chIdx, chFrac) {
+        if (!state.chapters.length) return 0;
+        const totalWords = state.chapters.reduce((sum, c) => sum + Math.max(1, Number(c.wordCount) || 0), 0);
+        if (totalWords <= 0) {
+          return Math.round(((chIdx + chFrac) / state.chapters.length) * 100);
+        }
+        let wordsBefore = 0;
+        for (let i = 0; i < chIdx; i++) {
+          wordsBefore += Math.max(1, Number(state.chapters[i]?.wordCount) || 0);
+        }
+        const curWords = Math.max(1, Number(state.chapters[chIdx]?.wordCount) || 0);
+        const pct = ((wordsBefore + chFrac * curWords) / totalWords) * 100;
+        return Math.round(Math.min(100, Math.max(0, pct)));
       }
 
       function progressKey(title) {
@@ -1266,7 +1393,7 @@
         const maxScroll = Math.max(1, els.mainReader.scrollHeight - els.mainReader.clientHeight);
         const chFrac = Math.min(1, Math.max(0, els.mainReader.scrollTop / maxScroll));
         const totalChapters = state.chapters.length || 1;
-        const pct = Math.round(((state.currentChapterIdx + chFrac) / totalChapters) * 100);
+        const pct = getWordWeightedBookPct(state.currentChapterIdx, chFrac);
         const payload = {
           chapterIdx: state.currentChapterIdx,
           scrollTop: els.mainReader.scrollTop,
@@ -1637,8 +1764,15 @@
       }
 
       function extractChapterHeading(parsed, fallbackIdx, metaTitle = '', bookTitle = '') {
-        const cleanBook = String(bookTitle || '').toLowerCase().trim();
-        const isBookTitle = s => cleanBook && String(s || '').toLowerCase().trim() === cleanBook;
+        const cleanNorm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        const cleanBook = cleanNorm(bookTitle);
+        const isBookTitle = s => {
+          const n = cleanNorm(s);
+          if (!n) return true;
+          if (/^(untitled|chapter|section|part|xhtml|html|index|split|calibre|cover|title\s*page|copyright|table\s*of\s*contents|toc)$/i.test(n)) return true;
+          if (!cleanBook) return false;
+          return n === cleanBook || n.startsWith(cleanBook + ' ') || cleanBook.startsWith(n + ' ') || n.includes(cleanBook);
+        };
 
         if (metaTitle && !isBookTitle(metaTitle)) {
           return normalizeChapterLabel(metaTitle, fallbackIdx);
@@ -1650,13 +1784,13 @@
 
         if (!heading) {
           const firstPara = (parsed.querySelector('p')?.textContent || '').replace(/\s+/g, ' ').trim();
-          if (/^(prologue|epilogue|interlude|introduction|foreword|afterword|chapter\s+\d+|ch\.?\s*\d+)/i.test(firstPara) && firstPara.length <= 80) {
+          if (/^(prologue|epilogue|interlude|introduction|foreword|afterword|chapter\s+\d+|ch\.?\s*\d+)/i.test(firstPara) && firstPara.length <= 80 && !isBookTitle(firstPara)) {
             heading = firstPara;
           }
         }
         if (!heading) {
           const docTitle = (parsed.querySelector('title')?.textContent || '').replace(/\s+/g, ' ').trim();
-          if (docTitle && !isBookTitle(docTitle) && !/^(untitled|chapter|section|part|xhtml|html)$/i.test(docTitle)) {
+          if (docTitle && !isBookTitle(docTitle)) {
             heading = docTitle;
           }
         }
@@ -2409,8 +2543,7 @@
         const maxScroll = Math.max(1, els.mainReader.scrollHeight - els.mainReader.clientHeight);
         const chFrac = Math.min(1, Math.max(0, els.mainReader.scrollTop / maxScroll));
         const chPct = Math.round(chFrac * 100);
-        const bookFrac = (state.currentChapterIdx + chFrac) / state.chapters.length;
-        const bookPct = Math.round(Math.min(1, Math.max(0, bookFrac)) * 100);
+        const bookPct = getWordWeightedBookPct(state.currentChapterIdx, chFrac);
 
         if (state.progressScope === 'book') {
           els.progressHudBtn.textContent = `Book ${bookPct}%`;
