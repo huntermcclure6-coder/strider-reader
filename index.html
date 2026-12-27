@@ -178,6 +178,17 @@
           </div>
         </div>
 
+        <!-- Currently Reading (Cloud Synced) -->
+        <div class="pt-2 border-t border-slate-800 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-semibold text-slate-400">Currently Reading</span>
+            <button id="refreshCurrentlyReadingBtn" type="button" class="text-[10px] font-semibold text-indigo-400 hover:text-indigo-300">Refresh</button>
+          </div>
+          <div id="sidebarCurrentlyReadingList" class="space-y-1.5 max-h-44 overflow-y-auto">
+            <p class="text-[11px] text-slate-500 italic">Syncing from Sheet...</p>
+          </div>
+        </div>
+
         <!-- Bookmarks -->
         <div class="pt-2 border-t border-slate-800 space-y-1.5">
           <div class="flex items-center justify-between">
@@ -419,11 +430,23 @@
       <main id="mainReader" class="flex-1 overflow-y-auto px-4 sm:px-8 py-6">
         <div id="readerWrapper" class="mx-auto transition-all" style="max-width: 720px; padding-left: 16px; padding-right: 16px;">
           <div id="readerContent">
-            <div class="text-center py-20 space-y-4">
-              <h2 class="text-2xl font-extrabold text-indigo-400">Welcome to Strider</h2>
-              <p class="text-sm text-slate-400 max-w-md mx-auto">Open an <strong>.epub</strong> file from your device or connect your <strong>Audiobookshelf</strong> server in the left sidebar to begin reading.</p>
-              <div id="resumeLastBookWrap" class="hidden pt-2">
+            <div class="text-center py-12 sm:py-16 space-y-5">
+              <div class="space-y-2">
+                <h2 class="text-2xl font-extrabold text-indigo-400">Welcome to Strider</h2>
+                <p class="text-sm text-slate-400 max-w-md mx-auto">Open an <strong>.epub</strong> file from your device or connect your <strong>Audiobookshelf</strong> server in the left sidebar to begin reading.</p>
+              </div>
+              <div id="resumeLastBookWrap" class="hidden pt-1">
                 <button id="resumeLastBookBtn" type="button" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-lg transition">Resume Last Book</button>
+              </div>
+              <!-- Cross-Device Currently Reading Section -->
+              <div id="currentlyReadingWrap" class="text-left max-w-lg mx-auto bg-slate-900/70 border border-slate-800 rounded-2xl p-4 space-y-3">
+                <div class="flex items-center justify-between">
+                  <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-300">Currently Reading</h3>
+                  <span id="currentlyReadingStatus" class="text-[10px] text-slate-400">Synced across devices</span>
+                </div>
+                <div id="currentlyReadingList" class="space-y-2">
+                  <p class="text-xs text-slate-500 italic">Checking Google Sheet for active books...</p>
+                </div>
               </div>
             </div>
           </div>
@@ -539,6 +562,8 @@
     (() => {
       const DEFAULT_WORKER_URL = 'https://strider.huntermcclure6.workers.dev';
       const DEFAULT_CLOUD_SYNC_URL = 'https://script.google.com/macros/s/AKfycbyP1ABzsZrhiN-iAA_AqViExhZgyC3bFf2eTLW6JOJc836EEX_88BvcVWoXwPiiqWUmEQ/exec';
+      const DEFAULT_SERVER_TOKEN = ''; // Optional: paste your Audiobookshelf API token here to hardcode it
+      const DEFAULT_LIBRARY_NAME = 'Books';
       const DB_NAME = 'strider_library_db';
       const DB_STORE = 'books';
 
@@ -615,6 +640,11 @@
         serverItemsList: document.getElementById('serverItemsList'),
         savedLibraryList: document.getElementById('savedLibraryList'),
         savedLibraryCount: document.getElementById('savedLibraryCount'),
+        sidebarCurrentlyReadingList: document.getElementById('sidebarCurrentlyReadingList'),
+        refreshCurrentlyReadingBtn: document.getElementById('refreshCurrentlyReadingBtn'),
+        currentlyReadingWrap: document.getElementById('currentlyReadingWrap'),
+        currentlyReadingStatus: document.getElementById('currentlyReadingStatus'),
+        currentlyReadingList: document.getElementById('currentlyReadingList'),
         addBookmarkBtn: document.getElementById('addBookmarkBtn'),
         bookmarksList: document.getElementById('bookmarksList'),
         highlightsCount: document.getElementById('highlightsCount'),
@@ -752,7 +782,11 @@
         els.sidebar.classList.add('-translate-x-full');
         els.sidebarBackdrop.classList.add('hidden');
       }
-      els.openSidebarBtn.addEventListener('click', e => { e.stopPropagation(); openSidebar(); });
+      els.openSidebarBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        if (els.sidebar.classList.contains('translate-x-0')) closeSidebar();
+        else openSidebar();
+      });
       els.closeSidebarBtn.addEventListener('click', e => { e.stopPropagation(); closeSidebar(); });
       els.sidebarBackdrop.addEventListener('click', e => { e.stopPropagation(); closeSidebar(); });
       if (els.sidebar) {
@@ -864,16 +898,17 @@
         try {
           const cfg = JSON.parse(localStorage.getItem('strider_server_cfg') || 'null') || {};
           if (els.serverUrlInput) els.serverUrlInput.value = cfg.url || DEFAULT_WORKER_URL;
-          if (els.serverTokenInput) els.serverTokenInput.value = cfg.token || '';
+          if (els.serverTokenInput) els.serverTokenInput.value = cfg.token || DEFAULT_SERVER_TOKEN;
           if (els.serverLibIdInput) els.serverLibIdInput.value = cfg.libId || '';
         } catch {
           if (els.serverUrlInput) els.serverUrlInput.value = DEFAULT_WORKER_URL;
+          if (els.serverTokenInput) els.serverTokenInput.value = DEFAULT_SERVER_TOKEN;
         }
       }
       function saveServerConfig() {
         const cfg = {
           url: (els.serverUrlInput?.value || '').trim() || DEFAULT_WORKER_URL,
-          token: (els.serverTokenInput?.value || '').trim(),
+          token: (els.serverTokenInput?.value || '').trim() || DEFAULT_SERVER_TOKEN,
           libId: (els.serverLibIdInput?.value || '').trim()
         };
         localStorage.setItem('strider_server_cfg', JSON.stringify(cfg));
@@ -1040,6 +1075,17 @@
             if (state.bookTitle === bookTitle) renderBookmarks();
             updated = true;
           }
+          if (data.progress?.[key]) {
+            const p = data.progress[key];
+            localStorage.setItem(progressKey(bookTitle), JSON.stringify({
+              chapterIdx: p.chapterIdx || 0,
+              scrollTop: p.scrollTop || 0
+            }));
+            if (state.bookTitle === bookTitle && p.chapterIdx < state.chapters.length) {
+              renderChapter(p.chapterIdx, p.scrollTop || 0);
+            }
+            updated = true;
+          }
           setCloudSyncStatus(updated ? 'Synced from Sheet ✓' : 'Up to date ✓');
           return true;
         } catch (err) {
@@ -1047,6 +1093,140 @@
           setCloudSyncStatus('Offline (using localStorage)');
           return false;
         }
+      }
+
+      // --- Cross-Device Currently Reading & Completed Books ---
+      state.cloudProgressMap = {};
+      state.cloudCompletedMap = {};
+
+      async function getLocalBooksMap() {
+        const map = {};
+        try {
+          const db = await openDb();
+          const tx = db.transaction(DB_STORE, 'readonly');
+          const books = await new Promise(resolve => {
+            const req = tx.objectStore(DB_STORE).getAll();
+            req.onsuccess = () => resolve(req.result || []);
+            req.onerror = () => resolve([]);
+          });
+          books.forEach(b => {
+            map[(b.title || '').toLowerCase().trim()] = b;
+          });
+        } catch {}
+        return map;
+      }
+
+      async function fetchCurrentlyReadingFromCloud() {
+        const url = getCloudSyncUrl();
+        if (!url) return;
+        if (els.currentlyReadingStatus) els.currentlyReadingStatus.textContent = 'Syncing...';
+        try {
+          const resp = await fetch(`${url}?action=loadAll`, { method: 'GET', redirect: 'follow' });
+          if (!resp.ok) throw new Error('HTTP ' + resp.status);
+          const data = await resp.json();
+          state.cloudProgressMap = data.progress || {};
+          state.cloudCompletedMap = data.completed || {};
+          localStorage.setItem('strider_cloud_progress_cache', JSON.stringify(state.cloudProgressMap));
+          localStorage.setItem('strider_cloud_completed_cache', JSON.stringify(state.cloudCompletedMap));
+          if (els.currentlyReadingStatus) els.currentlyReadingStatus.textContent = 'Synced ✓';
+        } catch {
+          try {
+            state.cloudProgressMap = JSON.parse(localStorage.getItem('strider_cloud_progress_cache') || '{}');
+            state.cloudCompletedMap = JSON.parse(localStorage.getItem('strider_cloud_completed_cache') || '{}');
+          } catch {}
+          if (els.currentlyReadingStatus) els.currentlyReadingStatus.textContent = 'Offline cache';
+        }
+        await renderCurrentlyReading();
+      }
+
+      async function markBookCompleted(bookTitle, completed = true) {
+        const key = String(bookTitle || '').toLowerCase().trim();
+        if (!key) return;
+        if (completed) {
+          state.cloudCompletedMap[key] = { book: bookTitle, completedAt: new Date().toISOString() };
+        } else {
+          delete state.cloudCompletedMap[key];
+        }
+        localStorage.setItem('strider_cloud_completed_cache', JSON.stringify(state.cloudCompletedMap));
+        await renderCurrentlyReading();
+        await cloudPost({ action: 'markCompleted', book: bookTitle, completed });
+        showToast(completed ? `Marked "${bookTitle}" complete ✓` : `Restored "${bookTitle}"`);
+      }
+
+      async function renderCurrentlyReading() {
+        const localMap = await getLocalBooksMap();
+        const active = Object.entries(state.cloudProgressMap || {})
+          .filter(([key]) => !state.cloudCompletedMap?.[key])
+          .map(([key, info]) => ({ key, ...info, localBook: localMap[key] || null }))
+          .sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0));
+
+        const renderTarget = (container, compact = false) => {
+          if (!container) return;
+          if (!active.length) {
+            container.innerHTML = `<p class="text-[11px] text-slate-500 italic">No active books yet. Open an EPUB to start tracking.</p>`;
+            return;
+          }
+          container.innerHTML = '';
+          active.forEach(item => {
+            const title = item.book || item.key;
+            const pct = Number(item.pct) || 0;
+            const chLabel = item.chapterTitle
+              ? item.chapterTitle
+              : (item.totalChapters ? `Ch ${item.chapterIdx + 1}/${item.totalChapters}` : `Ch ${item.chapterIdx + 1}`);
+            const row = document.createElement('div');
+            row.className = compact
+              ? 'p-2 rounded-lg bg-slate-900 border border-slate-800 space-y-1'
+              : 'p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2';
+
+            const top = document.createElement('div');
+            top.className = 'flex items-center justify-between gap-2';
+
+            const openBtn = document.createElement('button');
+            openBtn.type = 'button';
+            openBtn.className = 'flex-1 min-w-0 text-left';
+            openBtn.innerHTML = `
+              <div class="${compact ? 'text-[11px]' : 'text-xs'} font-bold text-slate-100 truncate hover:text-indigo-300">${escapeHtml(title)}</div>
+              <div class="text-[10px] text-slate-400 truncate">${escapeHtml(chLabel)} · ${pct}%${item.localBook ? '' : ' · (Open EPUB on this device)'}</div>
+            `;
+            openBtn.addEventListener('click', () => {
+              if (item.localBook) {
+                loadEpubArrayBuffer(item.localBook.buffer, item.localBook.title);
+                closeSidebar();
+              } else {
+                showToast(`Open "${title}" from Server or EPUB file to read here`);
+                openSidebar();
+              }
+            });
+
+            const doneBtn = document.createElement('button');
+            doneBtn.type = 'button';
+            doneBtn.className = 'shrink-0 px-2 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 text-[10px] font-bold transition';
+            doneBtn.title = 'Mark book complete (hides from list & saves to Completed tab in Sheet)';
+            doneBtn.textContent = compact ? '✓' : 'Complete';
+            doneBtn.addEventListener('click', e => {
+              e.stopPropagation();
+              markBookCompleted(title, true);
+            });
+
+            top.appendChild(openBtn);
+            top.appendChild(doneBtn);
+
+            const bar = document.createElement('div');
+            bar.className = 'w-full h-1.5 bg-slate-800 rounded-full overflow-hidden';
+            bar.innerHTML = `<div class="h-full bg-indigo-500 rounded-full" style="width:${Math.min(100, Math.max(0, pct))}%"></div>`;
+
+            row.appendChild(top);
+            row.appendChild(bar);
+            container.appendChild(row);
+          });
+        };
+
+        renderTarget(els.currentlyReadingList, false);
+        renderTarget(els.sidebarCurrentlyReadingList, true);
+      }
+
+      if (els.refreshCurrentlyReadingBtn) {
+        els.refreshCurrentlyReadingBtn.addEventListener('click', () => fetchCurrentlyReadingFromCloud());
       }
 
       if (els.cloudSyncUrlInput) {
@@ -1082,9 +1262,17 @@
       let cloudProgressTimer = null;
       function saveProgress() {
         if (!state.bookTitle) return;
+        const ch = state.chapters[state.currentChapterIdx];
+        const maxScroll = Math.max(1, els.mainReader.scrollHeight - els.mainReader.clientHeight);
+        const chFrac = Math.min(1, Math.max(0, els.mainReader.scrollTop / maxScroll));
+        const totalChapters = state.chapters.length || 1;
+        const pct = Math.round(((state.currentChapterIdx + chFrac) / totalChapters) * 100);
         const payload = {
           chapterIdx: state.currentChapterIdx,
-          scrollTop: els.mainReader.scrollTop
+          scrollTop: els.mainReader.scrollTop,
+          chapterTitle: ch?.title || `Chapter ${state.currentChapterIdx + 1}`,
+          pct,
+          totalChapters
         };
         try {
           localStorage.setItem(progressKey(state.bookTitle), JSON.stringify(payload));
@@ -2658,20 +2846,9 @@
         els.fadeVisibilitySlider.value = String(state.fadeVisibility);
         if (els.fadeVisibilityVal) els.fadeVisibilityVal.textContent = `${state.fadeVisibility}%`;
       }
-      if (els.fadeVisibilitySlider) {
-        syncFadeVisibilitySlider();
-        els.fadeVisibilitySlider.addEventListener('input', e => {
-          const val = Math.max(5, Math.min(85, parseInt(e.target.value, 10) || 32));
-          state.fadeVisibility = val;
-          localStorage.setItem('strider_fade_visibility', String(val));
-          syncFadeVisibilitySlider();
-          if (state.chapters.length) renderChapter(state.currentChapterIdx, els.mainReader.scrollTop);
-        });
-      }
-
-      async function loadServerLibrary(libId = '') {
-        const base = els.serverUrlInput.value.trim().replace(/\/+$/, '');
-        const token = els.serverTokenInput.value.trim();
+      async function loadServerLibrary(libId = '', autoOpenBooks = false) {
+        const base = (els.serverUrlInput.value.trim() || DEFAULT_WORKER_URL).replace(/\/+$/, '');
+        const token = (els.serverTokenInput.value.trim() || DEFAULT_SERVER_TOKEN);
         if (!base) return (els.serverStatus.textContent = 'Enter your Server URL.');
         const headers = token ? { Authorization: `Bearer ${token}` } : {};
         els.serverStatus.textContent = 'Loading...';
@@ -2697,15 +2874,26 @@
             state.serverItems = allResults;
             state.serverViewingBooks = true;
             els.serverBackLibsBtn?.classList.remove('hidden');
+            els.serverSearchInput?.parentElement?.classList.remove('hidden');
             els.serverStatus.textContent = `Loaded ${state.serverItems.length} books.`;
           } else {
             const url = `${base}/api/libraries`;
             const resp = await fetch(url, { headers });
             if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
             const data = await resp.json();
-            state.serverItems = data.libraries || [];
+            const libs = data.libraries || [];
+            if (autoOpenBooks) {
+              const booksLib = libs.find(l => String(l.name || '').toLowerCase() === DEFAULT_LIBRARY_NAME.toLowerCase()) || libs[0];
+              if (booksLib?.id) {
+                els.serverLibIdInput.value = booksLib.id;
+                saveServerConfig();
+                return loadServerLibrary(booksLib.id, false);
+              }
+            }
+            state.serverItems = libs;
             state.serverViewingBooks = false;
             els.serverBackLibsBtn?.classList.add('hidden');
+            els.serverSearchInput?.parentElement?.classList.add('hidden');
             els.serverStatus.textContent = `Loaded ${state.serverItems.length} libraries.`;
           }
           els.serverLibraryWrap.classList.remove('hidden');
@@ -2943,6 +3131,9 @@
       applyParagraphTypography();
       syncFadeVisibilitySlider();
       renderSavedLibrary();
+      fetchCurrentlyReadingFromCloud();
+      // Auto-load your Audiobookshelf "Books" library on startup
+      loadServerLibrary(els.serverLibIdInput?.value.trim() || '', true);
 
       // Keyboard shortcuts (Space = auto-scroll, Left/Right = chapters, / = find)
       document.addEventListener('keydown', e => {
